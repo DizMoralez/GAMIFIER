@@ -1,0 +1,36 @@
+# GAMIFIER v1
+
+Phone-first PWA: a real-life RPG habit logger with three regions: Fortune (The School), Spirit (meditation) and Mastery (guitar). Plain HTML, CSS and JS with no build step and no backend. Data stays on the device.
+
+## Run locally
+
+```bash
+python3 -m http.server 8080
+```
+
+Run it from this folder, then open http://localhost:8080. Opening `index.html` directly won't work, because JS modules need a server.
+
+## Tests
+
+Open http://localhost:8080/tests/ with the server running, or use the terminal (add `TZ=America/New_York` in front to try another time zone):
+
+```bash
+/System/Library/Frameworks/JavaScriptCore.framework/Versions/A/Helpers/jsc -m tests/run-jsc.js
+```
+
+## Files
+
+- `js/config.js`: XP, levels, streak bonus, quest and rewards. This is the file to edit.
+- `js/engine.js`: pure game rules. Everything is derived from the log.
+- `js/storage.js`: the only code that touches localStorage.
+- `js/app.js`: screens and events.
+- `sw.js`: offline cache. If you add a file the app needs, add it to `FILES` here too.
+- `tools/make_icons.py`: redraws the icons from `js/sprite.js`.
+
+## Updating
+
+Change a file and push. The service worker shows the cached version first and refreshes in the background, so changes appear on the second launch after deploying. No version bump is needed.
+
+## Fonts
+
+Press Start 2P and Pixelify Sans, both from Google Fonts under the SIL Open Font License.

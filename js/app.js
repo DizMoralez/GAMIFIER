@@ -1,0 +1,518 @@
+import { CONFIG } from './config.js';
+import {
+  backupStatus, findAction, gameDay, questDays, currentStreak, questWeek, regionStats, rewardStates,
+  scoreLog, techniqueTaken,
+} from './engine.js';
+import { createStore, parseBackup, toBackupJson } from './storage.js';
+import { spriteSvg } from './sprite.js';
+
+const store = createStore();
+let data = store.load();
+let cursor = null; // data-key of the item the arrow rests on
+let lastLogAt = -Infinity;
+let dialogActions = {};
+
+const $ = selector => document.querySelector(selector);
+const esc = value => String(value).replace(/[&<>"']/g, c => (
+  { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]
+));
+const fmt = n => n.toLocaleString('en-US');
+const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+const ARROW = '<span class="arrow"></span>';
+
+// ----- shared pieces -----
+
+function pick({ key, attrs = '', label, sub, right = '', cls = '' }) {
+  return `<button class="pick ${cls}" data-key="${esc(key)}" ${attrs}>
+    ${ARROW}
+    <span class="pick-main">
+      <span class="pick-label">${esc(label)}</span>
+      ${sub ? `<span class="pick-sub">${esc(sub)}</span>` : ''}
+    </span>
+    ${right}
+  </button>`;
+}
+
+const backButton = () => `<button class="box pick back" data-act="go" data-to="home">
+  ${ARROW}<span class="back-label">BACK</span></button>`;
+
+function regionCardInner(id, stats) {
+  const region = CONFIG.REGIONS[id];
+  const s = stats[id];
+  const pct = (s.into / s.needed) * 100;
+  return `<span class="card-band">
+      <span class="card-name">${esc(region.name)}</span>
+      <span class="card-level">Lv ${s.level}</span>
+    </span>
+    <span class="card-body" style="display:block">
+      <span class="card-skill">${esc(region.skill)}</span>
+      <span class="bar" style="display:block"><span class="bar-fill" data-bar="${id}" style="width:${pct}%"></span></span>
+      <span class="card-stats">
+        <span>${fmt(s.into)} / ${fmt(s.needed)} XP</span>
+        <span>Today: ${s.today}</span>
+      </span>
+    </span>`;
+}
+
+// ----- screens -----
+
+const daysAgoText = n => (n === 0 ? 'today' : n === 1 ? 'yesterday' : `${n} days ago`);
+
+function backupNudge() {
+  const { daysAgo, due } = backupStatus(data, Date.now(), CONFIG);
+  if (!due) return '';
+  return `<section class="box menu nudge">${pick({
+    key: 'nav-backup',
+    attrs: 'data-act="go" data-to="settings"',
+    label: 'Time to back up',
+    sub: daysAgo === null ? 'No backup yet' : `Last backup: ${daysAgoText(daysAgo)}`,
+  })}</section>`;
+}
+
+function homeView(stats) {
+  const cards = Object.keys(CONFIG.REGIONS).map(id => `
+    <button class="box pick card" data-region="${id}" data-act="go" data-to="${id}" aria-label="Open ${esc(CONFIG.REGIONS[id].name)}">
+      ${regionCardInner(id, stats)}
+    </button>`).join('');
+  return `
+    <section class="box hero">${spriteSvg()}<h1 class="hero-name">${esc(CONFIG.CHARACTER)}</h1></section>
+    ${backupNudge()}
+    ${cards}
+    <nav class="box menu">
+      ${pick({ key: 'nav-history', attrs: 'data-act="go" data-to="history"', label: 'History' })}
+      ${pick({ key: 'nav-vault', attrs: 'data-act="go" data-to="vault"', label: 'Reward Vault' })}
+      ${pick({ key: 'nav-settings', attrs: 'data-act="go" data-to="settings"', label: 'Settings' })}
+    </nav>`;
+}
+
+function questPanel() {
+  const q = CONFIG.QUEST;
+  const days = questDays(data.log, CONFIG);
+  const today = gameDay(Date.now(), CONFIG);
+  const streak = currentStreak(days, today).length;
+  const week = questWeek(days, today, q.days);
+  const cells = week.cells.map(c => (
+    `<span class="day${c.done ? ' done' : ''}${c.today ? ' today' : ''}">${c.letter}</span>`
+  )).join('');
+  return `<section class="box quest">
+    <h2 class="title">QUEST: ${esc(q.title)}</h2>
+    <p class="dim num">Goal: ${esc(q.goal)}</p>
+    <p class="streak">Streak: ${streak} ${streak === 1 ? 'day' : 'days'}</p>
+    ${CONFIG.STREAK_BONUS_XP > 0 ? `<p class="dim num">Streak bonus: +${CONFIG.STREAK_BONUS_XP} XP a day from day ${CONFIG.STREAK_BONUS_FROM_DAY}</p>` : ''}
+    <div class="week" aria-label="${week.done} of ${week.length} days done">${cells}</div>
+    <p class="dim num">${week.done}/${week.length} days</p>
+    ${week.complete ? `<p class="reward-line">${esc(q.rewardLine)}</p>` : ''}
+  </section>`;
+}
+
+function regionView(id, stats) {
+  const region = CONFIG.REGIONS[id];
+  const buttons = region.actions.map(a => pick({
+    key: `log-${a.id}`,
+    attrs: `data-act="log" data-region-id="${id}" data-action="${a.id}"`,
+    label: a.label,
+    sub: a.sub,
+    right: `<span class="pick-xp">+${a.xp}</span>`,
+  })).join('');
+  const fogged = region.fogged.map(label => `<button class="pick fogged" disabled>
+      <span class="pick-main"><span class="pick-label">${esc(label)}</span></span>
+      <span class="fog-tag">LOCKED</span>
+    </button>`).join('');
+  return `
+    ${backButton()}
+    <section class="box card card-static" data-region="${id}">${regionCardInner(id, stats)}</section>
+    <section class="box menu">${buttons}</section>
+    ${fogged ? `<section class="box fog-grid">${fogged}</section>` : ''}
+    ${id === CONFIG.QUEST.region ? questPanel() : ''}`;
+}
+
+function formatWhen(ts) {
+  return new Date(ts).toLocaleString('en-GB', {
+    weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit',
+  });
+}
+
+const entryLabel = e => {
+  const action = findAction(CONFIG, e.region, e.action);
+  return action ? action.label : e.action;
+};
+
+function historyView() {
+  const scores = scoreLog(data.log, CONFIG);
+  const rows = [...data.log].sort((a, b) => b.ts - a.ts).map(e => `
+    <div class="entry" data-region="${esc(e.region)}">
+      <div class="entry-main">
+        <div class="entry-label">${esc(entryLabel(e))}</div>
+        ${e.technique ? `<div class="dim">Technique: ${esc(e.technique)}</div>` : ''}
+        ${e.note ? `<div class="dim">"${esc(e.note)}"</div>` : ''}
+        <div class="dim num">${esc(formatWhen(e.ts))}</div>
+      </div>
+      <span class="entry-xp">+${scores.get(e.id)}</span>
+      <button class="entry-del" data-act="delete" data-id="${esc(e.id)}" aria-label="Delete ${esc(entryLabel(e))}">DEL</button>
+    </div>`).join('');
+  return `
+    ${backButton()}
+    <section class="box"><h1 class="title">HISTORY</h1></section>
+    <section class="box history">${rows || '<p class="dim" style="padding:10px">Nothing logged yet.</p>'}</section>`;
+}
+
+function vaultView() {
+  const rows = rewardStates(data.log, data.claimed, CONFIG).map(r => {
+    const foot = {
+      locked: '<span class="tag">LOCKED</span>',
+      unlocked: `<button class="action" data-act="claim" data-id="${esc(r.id)}">${ARROW}MARK CLAIMED</button>`,
+      claimed: '<span class="tag">CLAIMED</span>',
+    }[r.state];
+    return `<section class="box reward ${r.state}">
+      <h2 class="reward-title">${esc(r.title)}</h2>
+      <p class="dim">${esc(r.requirement)}</p>
+      ${foot}
+    </section>`;
+  }).join('');
+  return `
+    ${backButton()}
+    <section class="box"><h1 class="title">REWARD VAULT</h1></section>
+    ${rows}`;
+}
+
+function settingsView() {
+  const { daysAgo } = backupStatus(data, Date.now(), CONFIG);
+  const lastBackup = daysAgo === null ? 'never' : daysAgoText(daysAgo);
+  return `
+    ${backButton()}
+    <section class="box"><h1 class="title">SETTINGS</h1></section>
+    <section class="box stack">
+      <h2 class="title">BACKUP</h2>
+      <p class="dim">iOS can clear app storage. Export now and then, and keep the file in iCloud Drive or Files.</p>
+      <p class="dim num">${fmt(data.log.length)} ${data.log.length === 1 ? 'entry' : 'entries'} on this device.</p>
+      <p class="dim num">Last backup: ${lastBackup}</p>
+      <button class="action" data-act="export">${ARROW}EXPORT BACKUP</button>
+      <button class="action" data-act="import">${ARROW}IMPORT BACKUP</button>
+    </section>`;
+}
+
+// ----- render -----
+
+function currentRoute() {
+  const route = location.hash.slice(1);
+  return CONFIG.REGIONS[route] || ['history', 'vault', 'settings'].includes(route) ? route : 'home';
+}
+
+function render() {
+  const stats = regionStats(data.log, CONFIG, Date.now());
+  const route = currentRoute();
+  const views = { home: homeView, history: historyView, vault: vaultView, settings: settingsView };
+  $('#view').innerHTML = views[route] ? views[route](stats) : regionView(route, stats);
+  if (cursor) document.querySelector(`[data-key="${CSS.escape(cursor)}"]`)?.classList.add('is-cursor');
+  return stats;
+}
+
+function animateBar(regionId, fromPct) {
+  const fill = document.querySelector(`[data-bar="${regionId}"]`);
+  if (!fill) return;
+  const toWidth = fill.style.width;
+  fill.style.transition = 'none';
+  fill.style.width = `${fromPct}%`;
+  void fill.offsetWidth;
+  fill.style.transition = '';
+  fill.style.width = toWidth;
+}
+
+let toastTimer;
+function toast(message, undoId = null) {
+  const el = $('#toast');
+  el.innerHTML = `<span>${esc(message)}</span>${
+    undoId ? `<button class="toast-undo" data-act="undo" data-id="${esc(undoId)}">UNDO</button>` : ''}`;
+  el.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => el.classList.remove('show'), undoId ? 5000 : 2200);
+}
+
+let levelTimer;
+function showLevelUp(regionId, level) {
+  const el = $('#levelup');
+  el.dataset.region = regionId;
+  el.innerHTML = `<p class="levelup-title">LEVEL UP!</p>
+    <p class="levelup-sub">${esc(CONFIG.REGIONS[regionId].name)}<br>Lv ${level}</p>
+    <p class="levelup-hint">Tap to continue</p>`;
+  el.hidden = false;
+  clearTimeout(levelTimer);
+  levelTimer = setTimeout(() => { el.hidden = true; }, 3200);
+}
+
+// ----- data changes -----
+
+// Applies a change, and undoes it if it could not be saved.
+function commit(change) {
+  const before = data;
+  data = change(structuredClone(data));
+  if (store.save(data)) return true;
+  data = before;
+  toast('Could not save. Export a backup and free up storage.');
+  return false;
+}
+
+function logEntry(regionId, actionId, extra = {}) {
+  const action = findAction(CONFIG, regionId, actionId);
+  const before = regionStats(data.log, CONFIG, Date.now())[regionId];
+  const entry = { id: uid(), region: regionId, action: actionId, ts: Date.now(), ...extra };
+  if (!commit(d => { d.log.push(entry); return d; })) return;
+
+  const after = render()[regionId];
+  const earned = scoreLog(data.log, CONFIG).get(entry.id);
+  toast(`+${earned} XP: ${action.label}`, entry.id);
+  if (after.level > before.level) showLevelUp(regionId, after.level);
+  else animateBar(regionId, (before.into / before.needed) * 100);
+}
+
+// ----- dialogs -----
+
+function openDialog(html, actions) {
+  const modal = $('#modal');
+  dialogActions = actions;
+  modal.innerHTML = `<form novalidate>${html}</form>`;
+  if (!modal.open) modal.showModal();
+}
+
+function closeDialog() {
+  dialogActions = {};
+  $('#modal').close();
+}
+
+const dialogButton = (name, label) => `<button type="button" class="action" data-dialog="${name}">${ARROW}${label}</button>`;
+const CANCEL = dialogButton('cancel', 'CANCEL');
+const noteField = value => `<label>How it went (optional)
+    <input id="note" maxlength="140" autocomplete="off" value="${esc(value)}"></label>`;
+const noteValue = () => {
+  const note = $('#note').value.trim();
+  return note ? { note } : {};
+};
+
+function openNoteDialog(regionId, action) {
+  openDialog(`
+    <h2 class="title">${esc(action.label)}</h2>
+    <p class="dim num">+${action.xp} XP</p>
+    ${noteField('')}
+    <div class="stack">
+      <button type="submit" class="action" data-dialog="submit" autofocus>${ARROW}LOG</button>
+      ${CANCEL}
+    </div>`, {
+    submit() {
+      const extra = noteValue();
+      closeDialog();
+      logEntry(regionId, action.id, extra);
+    },
+    cancel: closeDialog,
+  });
+}
+
+function openTechniqueDialog(regionId, action, name = '', note = '') {
+  openDialog(`
+    <h2 class="title">${esc(action.label)}</h2>
+    <p class="dim num">+${action.xp} XP, once per technique</p>
+    <label>Technique name
+      <input id="technique" maxlength="60" autocomplete="off" autofocus value="${esc(name)}"></label>
+    <p class="error" id="dialog-error"></p>
+    ${noteField(note)}
+    <div class="stack">
+      <button type="submit" class="action" data-dialog="submit">${ARROW}LOG</button>
+      ${CANCEL}
+    </div>`, {
+    submit() {
+      const technique = $('#technique').value.trim().replace(/\s+/g, ' ');
+      if (!technique) {
+        $('#dialog-error').textContent = 'Enter a technique name.';
+        return;
+      }
+      if (techniqueTaken(data.log, CONFIG, technique)) {
+        openDuplicateDialog(regionId, action, technique, $('#note').value);
+        return;
+      }
+      const extra = { technique, ...noteValue() };
+      closeDialog();
+      logEntry(regionId, action.id, extra);
+    },
+    cancel: closeDialog,
+  });
+}
+
+function openDuplicateDialog(regionId, action, technique, note) {
+  const fallback = findAction(CONFIG, regionId, action.fallback);
+  openDialog(`
+    <h2 class="title">Already learned</h2>
+    <p>"${esc(technique)}" has already earned its new technique XP. Log it as a regular ${esc(fallback.label.toLowerCase())} for +${fallback.xp} XP?</p>
+    <div class="stack">
+      <button type="submit" class="action" data-dialog="submit">${ARROW}LOG +${fallback.xp} XP</button>
+      ${dialogButton('back', 'BACK')}
+    </div>`, {
+    submit() {
+      const trimmed = note.trim();
+      closeDialog();
+      logEntry(regionId, fallback.id, { technique, ...(trimmed ? { note: trimmed } : {}) });
+    },
+    back: () => openTechniqueDialog(regionId, action, technique, note),
+  });
+}
+
+function openConfirm(title, text, yesLabel, onYes) {
+  openDialog(`
+    <h2 class="title">${esc(title)}</h2>
+    <p>${esc(text)}</p>
+    <div class="stack">
+      <button type="submit" class="action" data-dialog="submit">${ARROW}${esc(yesLabel)}</button>
+      ${dialogButton('cancel', 'NO')}
+    </div>`, {
+    submit() {
+      closeDialog();
+      onYes();
+    },
+    cancel: closeDialog,
+  });
+}
+
+// ----- backup -----
+
+async function exportBackup() {
+  const stamp = new Date().toLocaleDateString('en-CA');
+  const name = `gamifier-backup-${stamp}.json`;
+  const lastBackupAt = Date.now();
+  const file = new File([toBackupJson({ ...data, lastBackupAt })], name, { type: 'application/json' });
+  const markDone = message => {
+    commit(d => { d.lastBackupAt = lastBackupAt; return d; });
+    render();
+    toast(message);
+  };
+  // On iPhone the share sheet is the dependable way out of a home screen app.
+  if (navigator.canShare && navigator.canShare({ files: [file] })) {
+    try {
+      await navigator.share({ files: [file], title: name });
+      markDone('Backup shared.');
+    } catch (err) {
+      if (err.name !== 'AbortError') toast('Could not share the backup.');
+    }
+    return;
+  }
+  const url = URL.createObjectURL(file);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = name;
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+  markDone('Backup saved.');
+}
+
+async function importBackup(file) {
+  let imported;
+  try {
+    imported = parseBackup(await file.text());
+  } catch (err) {
+    toast(`Import failed. ${err.message}`);
+    return;
+  }
+  const n = imported.log.length;
+  openConfirm('Replace data?',
+    `This replaces the ${data.log.length} entries on this device with the ${n} in the backup.`,
+    'YES, REPLACE',
+    () => {
+      if (commit(() => imported)) {
+        render();
+        toast(`Imported ${n} ${n === 1 ? 'entry' : 'entries'}.`);
+      }
+    });
+}
+
+// ----- events -----
+
+const actions = {
+  go(el) {
+    cursor = null;
+    location.hash = el.dataset.to === 'home' ? '' : el.dataset.to;
+    window.scrollTo(0, 0);
+  },
+  log(el) {
+    const regionId = el.dataset.regionId;
+    const action = findAction(CONFIG, regionId, el.dataset.action);
+    if (action.technique) {
+      openTechniqueDialog(regionId, action);
+    } else if (action.note) {
+      openNoteDialog(regionId, action);
+    } else {
+      // A fast double tap should not become two entries.
+      if (performance.now() - lastLogAt < 400) return;
+      lastLogAt = performance.now();
+      logEntry(regionId, action.id);
+    }
+  },
+  undo(el) {
+    if (commit(d => { d.log = d.log.filter(e => e.id !== el.dataset.id); return d; })) {
+      $('#levelup').hidden = true;
+      render();
+      toast('Undone.');
+    }
+  },
+  delete(el) {
+    const entry = data.log.find(e => e.id === el.dataset.id);
+    if (!entry) return;
+    openConfirm('Delete entry?', `${entryLabel(entry)}, ${formatWhen(entry.ts)}. XP will be recalculated.`, 'YES, DELETE', () => {
+      if (commit(d => { d.log = d.log.filter(e => e.id !== entry.id); return d; })) {
+        render();
+        toast('Entry deleted.');
+      }
+    });
+  },
+  claim(el) {
+    const reward = CONFIG.REWARDS.find(r => r.id === el.dataset.id);
+    openConfirm('Claim reward?', reward.title, 'YES, CLAIMED', () => {
+      if (commit(d => { d.claimed[reward.id] = Date.now(); return d; })) render();
+    });
+  },
+  export: exportBackup,
+  import() {
+    $('#import-file').click();
+  },
+};
+
+document.addEventListener('click', event => {
+  const dialogButtonEl = event.target.closest('[data-dialog]');
+  if (dialogButtonEl) {
+    event.preventDefault();
+    dialogActions[dialogButtonEl.dataset.dialog]?.();
+    return;
+  }
+  const el = event.target.closest('[data-act]');
+  if (!el) return;
+  if (el.dataset.key) cursor = el.dataset.key;
+  actions[el.dataset.act](el);
+});
+
+// Enter in a text field acts like the dialog's main button.
+document.addEventListener('submit', event => {
+  event.preventDefault();
+  dialogActions.submit?.();
+});
+
+// Esc closes the dialog natively, so keep the actions in step with it.
+$('#modal').addEventListener('close', () => { dialogActions = {}; });
+
+$('#levelup').addEventListener('click', () => { $('#levelup').hidden = true; });
+
+$('#import-file').addEventListener('change', event => {
+  const [file] = event.target.files;
+  event.target.value = '';
+  if (file) importBackup(file);
+});
+
+window.addEventListener('hashchange', render);
+// Redraw when the app comes back, so "today" is right after midnight.
+document.addEventListener('visibilitychange', () => {
+  if (!document.hidden && !$('#modal').open) render();
+});
+// Makes :active styles work on iOS.
+document.addEventListener('touchstart', () => {}, { passive: true });
+
+render();
+
+if ('serviceWorker' in navigator) {
+  navigator.serviceWorker.register('./sw.js').catch(() => {});
+}
+navigator.storage?.persist?.().catch(() => {});

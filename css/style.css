@@ -1,0 +1,317 @@
+@font-face {
+  font-family: 'Press Start 2P';
+  src: url('../fonts/press-start-2p.woff2') format('woff2');
+  font-display: swap;
+}
+@font-face {
+  font-family: 'Pixelify Sans';
+  src: url('../fonts/pixelify-sans.woff2') format('woff2');
+  font-weight: 400 700;
+  font-display: swap;
+}
+
+:root {
+  --bg: #7a7a7a;
+  --bg-deep: #6a6a6a;
+  --box: #f6f6f4;
+  --box-line: #a8a8a8;
+  --ink: #262626;
+  --ink-soft: #5e5e5e;
+  --track: #333333;
+  --fog: #c9c9c9;
+  --fog-ink: #7c7c7c;
+  --spirit: #3fae5a;
+  --mastery: #ee8a2a;
+  --fortune: #eec42f;
+  --title: 'Press Start 2P', ui-monospace, Menlo, monospace;
+  --body: 'Pixelify Sans', ui-monospace, Menlo, monospace;
+  --c: var(--ink);
+}
+[data-region='fortune'] { --c: var(--fortune); }
+[data-region='spirit'] { --c: var(--spirit); }
+[data-region='mastery'] { --c: var(--mastery); }
+
+* { box-sizing: border-box; margin: 0; padding: 0; }
+html { background: var(--bg); -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+body {
+  min-height: 100dvh;
+  background: var(--bg);
+  color: var(--ink);
+  font: 400 19px/1.25 var(--body);
+  -webkit-tap-highlight-color: transparent;
+  overscroll-behavior-y: none;
+}
+button { font: inherit; color: inherit; background: none; border: 0; cursor: pointer; touch-action: manipulation; -webkit-user-select: none; user-select: none; }
+input { font: inherit; }
+
+#view {
+  max-width: 480px;
+  margin: 0 auto;
+  padding: calc(14px + env(safe-area-inset-top)) calc(14px + env(safe-area-inset-right)) calc(28px + env(safe-area-inset-bottom)) calc(14px + env(safe-area-inset-left));
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.title { font: 400 13px/1.5 var(--title); }
+.dim { color: var(--ink-soft); font-size: 17px; }
+/* Pixelify's 5 reads like an S, so anything with digits uses the title font. */
+.num, .card-stats, .streak, #toast { font-family: var(--title); font-size: 10px; line-height: 1.6; font-weight: 400; }
+.streak { font-size: 14px; }
+
+/* Pokemon-style menu box: dark outer border with a thin inner line */
+.box {
+  background: var(--box);
+  border: 4px solid var(--ink);
+  border-radius: 8px;
+  box-shadow: inset 0 0 0 2px var(--box), inset 0 0 0 4px var(--box-line), 0 3px 0 var(--bg-deep);
+  padding: 14px;
+}
+
+/* Arrow cursor, cut in pixel steps. Hidden until the item is pressed or selected. */
+.arrow {
+  flex: none;
+  display: block;
+  width: 12px;
+  height: 18px;
+  background: var(--ink);
+  clip-path: polygon(0 0, 25% 0, 25% 11%, 50% 11%, 50% 22%, 75% 22%, 75% 39%, 100% 39%, 100% 61%, 75% 61%, 75% 78%, 50% 78%, 50% 89%, 25% 89%, 25% 100%, 0 100%);
+  visibility: hidden;
+}
+.pick:active .arrow, .pick:focus-visible .arrow, .pick.is-cursor .arrow { visibility: visible; }
+@media (hover: hover) { .pick:hover .arrow { visibility: visible; } }
+
+.pick {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 60px;
+  padding: 10px 12px;
+  text-align: left;
+}
+.pick:focus-visible { outline: 3px solid var(--ink); outline-offset: 2px; }
+.pick-main { flex: 1; min-width: 0; }
+.pick-label { display: block; font-weight: 600; font-size: 20px; }
+.pick-sub { display: block; color: var(--ink-soft); font-size: 16px; }
+.pick-xp { flex: none; font: 400 11px/1 var(--title); color: var(--ink); }
+
+/* Stacked menu inside one box, like a game's start menu */
+.menu { padding: 6px; }
+.menu > * + * { border-top: 2px solid #dcdcdc; }
+.pick:active { background: #e6e6e3; }
+
+/* Backup nudge */
+.nudge .pick-sub { font: 400 10px/1.6 var(--title); }
+
+/* Hero */
+.hero { display: flex; align-items: center; gap: 14px; }
+.hero svg { width: 80px; height: 100px; flex: none; animation: bob 1.6s steps(2) infinite; }
+.hero-name { font: 400 18px/1.3 var(--title); }
+@keyframes bob { 50% { transform: translateY(-3px); } }
+
+/* Region card */
+.card { padding: 0; overflow: hidden; }
+.card.pick, .card-static { display: block; padding: 0; }
+.card-band {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 12px;
+  background: var(--c);
+  border-bottom: 3px solid var(--ink);
+}
+.card-name { flex: 1; font: 400 13px/1.3 var(--title); }
+.card-level { font: 400 12px/1.3 var(--title); }
+.card-body { padding: 10px 12px 12px; }
+.card-skill { font-weight: 600; }
+
+.bar {
+  height: 16px;
+  margin: 8px 0 6px;
+  padding: 2px;
+  background: var(--track);
+  border: 2px solid var(--ink);
+  border-radius: 3px;
+}
+.bar-fill {
+  display: block;
+  height: 100%;
+  min-width: 0;
+  background: var(--c);
+  box-shadow: 0 0 8px 1px var(--c);
+  transition: width .5s steps(10);
+}
+.bar-fill[style*='width: 0%'], .bar-fill[style*='width:0%'] { box-shadow: none; }
+.card-stats { display: flex; justify-content: space-between; gap: 8px; }
+
+.back { min-height: 48px; width: auto; align-self: flex-start; padding: 8px 14px 8px 10px; }
+.back .arrow { visibility: visible; transform: scaleX(-1); }
+.back-label { font: 400 11px/1 var(--title); }
+
+/* Fogged buttons */
+.pick:disabled, .fogged {
+  cursor: default;
+  color: var(--fog-ink);
+  background: repeating-linear-gradient(135deg, var(--fog) 0 6px, #d4d4d4 6px 12px);
+}
+.fogged .pick-label { font-weight: 400; }
+.fog-tag { flex: none; font: 400 8px/1 var(--title); }
+.fog-grid { padding: 6px; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+.fog-grid .pick { flex-direction: column; align-items: flex-start; gap: 4px; min-height: 60px; border-radius: 4px; }
+.fog-grid .pick-main { flex: none; }
+
+/* Quest */
+.quest { display: flex; flex-direction: column; gap: 8px; }
+.week { display: grid; grid-template-columns: repeat(7, 1fr); gap: 5px; margin-top: 2px; }
+.day {
+  display: grid;
+  place-items: center;
+  aspect-ratio: 1;
+  font: 400 10px/1 var(--title);
+  background: #e4e4e2;
+  border: 2px solid var(--box-line);
+  border-radius: 3px;
+  color: var(--ink-soft);
+}
+.day.done { background: var(--mastery); border-color: var(--ink); color: var(--ink); box-shadow: 0 0 8px var(--mastery); }
+.day.today { border: 3px solid var(--ink); color: var(--ink); }
+.reward-line {
+  padding: 10px;
+  font-weight: 600;
+  background: var(--mastery);
+  border: 3px solid var(--ink);
+  border-radius: 4px;
+  box-shadow: 0 0 14px var(--mastery);
+}
+
+/* History */
+.entry { display: flex; align-items: center; gap: 10px; padding: 10px 6px 10px 12px; border-left: 6px solid var(--c); }
+.entry + .entry { border-top: 2px solid #dcdcdc; }
+.entry-main { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.entry-label { font-weight: 600; }
+.entry-xp { flex: none; font: 400 10px/1 var(--title); }
+.entry-del { flex: none; width: 56px; min-height: 44px; font: 400 9px/1 var(--title); border: 3px solid var(--ink); border-radius: 4px; background: var(--box); }
+.entry-del:active { background: #dcdcdc; }
+.history { padding: 6px; }
+
+/* Vault */
+.reward { display: flex; flex-direction: column; gap: 8px; }
+.reward-title { font-weight: 600; font-size: 21px; }
+.reward.locked { background: repeating-linear-gradient(135deg, var(--fog) 0 6px, #d4d4d4 6px 12px); color: var(--fog-ink); }
+.reward.locked .dim { color: var(--fog-ink); }
+.reward.unlocked { box-shadow: inset 0 0 0 2px var(--box), inset 0 0 0 4px var(--box-line), 0 0 18px #fff; }
+.tag { align-self: flex-start; font: 400 9px/1 var(--title); padding: 6px 8px; border: 2px solid currentColor; border-radius: 3px; }
+
+/* Buttons in dialogs, settings and vault */
+.action {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 54px;
+  padding: 8px 12px;
+  background: var(--box);
+  border: 3px solid var(--ink);
+  border-radius: 6px;
+  font: 400 11px/1.5 var(--title);
+  text-align: left;
+}
+.action:active { background: #e0e0dd; }
+.action .arrow { width: 8px; height: 12px; }
+.stack { display: flex; flex-direction: column; gap: 8px; }
+
+/* Dialog */
+dialog {
+  width: min(calc(100vw - 28px), 452px);
+  max-width: none;
+  margin: calc(20px + env(safe-area-inset-top)) auto auto;
+  color: var(--ink);
+  background: var(--box);
+  border: 4px solid var(--ink);
+  border-radius: 8px;
+  padding: 16px;
+  box-shadow: inset 0 0 0 2px var(--box), inset 0 0 0 4px var(--box-line);
+}
+dialog::backdrop { background: rgba(30, 30, 30, .6); }
+dialog form { display: flex; flex-direction: column; gap: 12px; }
+dialog label { display: block; font-weight: 600; }
+dialog input {
+  display: block;
+  width: 100%;
+  margin-top: 4px;
+  padding: 10px;
+  font-size: 18px; /* 16px or more stops iOS zooming on focus */
+  background: #fff;
+  border: 3px solid var(--ink);
+  border-radius: 4px;
+  -webkit-appearance: none;
+  appearance: none;
+}
+dialog input:focus { outline: 2px solid var(--ink); outline-offset: 1px; }
+.error { color: #a32020; font-weight: 600; }
+.error:empty { display: none; }
+
+/* Toast */
+#toast {
+  position: fixed;
+  left: 50%;
+  bottom: calc(18px + env(safe-area-inset-bottom));
+  transform: translate(-50%, 200%);
+  width: min(calc(100vw - 28px), 452px);
+  padding: 12px 14px;
+  background: var(--box);
+  border: 4px solid var(--ink);
+  border-radius: 8px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  visibility: hidden;
+  transition: transform .18s steps(4), visibility 0s .18s;
+  pointer-events: none;
+  z-index: 30; /* above the level up, so undo stays reachable */
+}
+#toast.show { transform: translate(-50%, 0); visibility: visible; transition: transform .18s steps(4), visibility 0s; }
+#toast span { flex: 1; }
+.toast-undo {
+  flex: none;
+  min-height: 44px;
+  padding: 0 12px;
+  font: 400 10px/1 var(--title);
+  background: var(--box);
+  border: 3px solid var(--ink);
+  border-radius: 4px;
+  pointer-events: auto;
+}
+.toast-undo:active { background: #dcdcdc; }
+
+/* Level up */
+#levelup {
+  position: fixed;
+  inset: 0;
+  z-index: 20;
+  display: grid;
+  place-content: center;
+  gap: 16px;
+  padding: 24px;
+  text-align: center;
+  background: radial-gradient(circle, color-mix(in srgb, var(--c) 70%, transparent) 0, rgba(30, 30, 30, .88) 70%);
+  animation: levelup-in .3s steps(5);
+}
+#levelup[hidden] { display: none; }
+.levelup-title {
+  font: 400 26px/1.3 var(--title);
+  color: #fff;
+  text-shadow: 0 0 14px var(--c), 0 0 30px var(--c), 3px 3px 0 var(--ink);
+  animation: levelup-pulse 1s steps(4) infinite alternate;
+}
+.levelup-sub { font: 400 13px/1.6 var(--title); color: #fff; text-shadow: 2px 2px 0 var(--ink); }
+.levelup-hint { color: #eee; }
+@keyframes levelup-in { from { opacity: 0; transform: scale(.7); } }
+@keyframes levelup-pulse { to { transform: scale(1.08); } }
+
+@media (prefers-reduced-motion: reduce) {
+  .hero svg, .levelup-title, #levelup { animation: none; }
+  .bar-fill, #toast { transition: none; }
+}

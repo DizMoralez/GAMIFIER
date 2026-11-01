@@ -1,0 +1,59 @@
+// The only module that touches persistence. To swap localStorage out, keep
+// load/save and pass a different backend (anything with getItem/setItem).
+
+const VERSION = 1;
+const emptyData = () => ({ version: VERSION, log: [], claimed: {} });
+
+export function createStore(backend = globalThis.localStorage, key = 'gamifier.v1.data') {
+  return {
+    load() {
+      const raw = backend.getItem(key);
+      if (raw === null) return emptyData();
+      try {
+        return parseBackup(raw);
+      } catch (err) {
+        // Keep the unreadable copy so the next save can't destroy it.
+        backend.setItem(`${key}.corrupt`, raw);
+        return emptyData();
+      }
+    },
+    save(data) {
+      try {
+        backend.setItem(key, JSON.stringify(data));
+        return true;
+      } catch (err) {
+        return false;
+      }
+    },
+  };
+}
+
+export const toBackupJson = data => JSON.stringify(data, null, 2);
+
+// Validates a backup file and returns clean data. Throws with a readable message.
+export function parseBackup(text) {
+  let parsed;
+  try {
+    parsed = JSON.parse(text);
+  } catch (err) {
+    throw new Error('Not a valid JSON file.');
+  }
+  if (!parsed || parsed.version !== VERSION || !Array.isArray(parsed.log)) {
+    throw new Error('Not a GAMIFIER v1 backup.');
+  }
+  const ids = new Set();
+  const log = parsed.log.map((e, i) => {
+    const valid = e && typeof e.id === 'string' && typeof e.region === 'string'
+      && typeof e.action === 'string' && Number.isFinite(e.ts);
+    if (!valid || ids.has(e.id)) throw new Error(`Entry ${i + 1} is damaged.`);
+    ids.add(e.id);
+    const entry = { id: e.id, region: e.region, action: e.action, ts: e.ts };
+    if (typeof e.note === 'string') entry.note = e.note;
+    if (typeof e.technique === 'string') entry.technique = e.technique;
+    return entry;
+  });
+  const claimed = parsed.claimed && typeof parsed.claimed === 'object' ? parsed.claimed : {};
+  const clean = { version: VERSION, log, claimed };
+  if (Number.isFinite(parsed.lastBackupAt)) clean.lastBackupAt = parsed.lastBackupAt;
+  return clean;
+}

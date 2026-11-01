@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>GAMIFIER tests</title>
+<style>
+  body { font: 14px/1.5 ui-monospace, Menlo, monospace; background: #eee; color: #222; padding: 16px; }
+  .fail { color: #b00020; font-weight: bold; }
+</style>
+</head>
+<body>
+<h1 id="summary">Running…</h1>
+<div id="results"></div>
+<script type="module">
+  import { runTests } from './tests.js';
+  const results = runTests();
+  const failed = results.filter(r => !r.ok).length;
+  document.getElementById('summary').textContent = `${results.length - failed}/${results.length} passed`;
+  for (const r of results) {
+    const row = document.createElement('div');
+    row.className = r.ok ? '' : 'fail';
+    row.textContent = `${r.ok ? 'PASS' : 'FAIL'}  ${r.name}${r.ok ? '' : ` : ${r.error}`}`;
+    document.getElementById('results').append(row);
+  }
+</script>
+</body>
+</html>

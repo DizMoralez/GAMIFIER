@@ -1,0 +1,88 @@
+// Everything tweakable lives here. XP is derived from the log using these
+// values, so changing an XP number also re-scores past entries.
+export const CONFIG = {
+  CHARACTER: 'YANCHI',
+
+  // Hour a new game day starts. Until then, sessions count for the previous day.
+  // 0 means midnight.
+  DAY_ROLLOVER_HOUR: 4,
+
+  // Home screen nudge when unsaved entries have gone this long without a backup.
+  BACKUP_NUDGE_DAYS: 7,
+
+  REGIONS: {
+    fortune: {
+      name: 'FORTUNE',
+      skill: 'The School',
+      startXp: 2840, // banked before v1, carried over from v0.2
+      actions: [
+        { id: 'recruit', label: 'Recruit new Scholar', xp: 500 },
+        { id: 'trial', label: 'Trial lesson', xp: 75 },
+        { id: 'lesson', label: 'Lesson delivered', xp: 50 },
+        { id: 'retained', label: 'Scholar retained 1 month', xp: 100 },
+        { id: 'founding', label: 'Founding Roster', xp: 15 },
+      ],
+      fogged: [],
+    },
+    spirit: {
+      name: 'SPIRIT',
+      skill: 'Meditation Practice',
+      actions: [
+        { id: 'guided', label: 'Guided session', sub: 'Balance app', xp: 50 },
+        { id: 'unguided', label: 'Unguided sit', xp: 100 },
+        { id: 'book', label: 'Book exercise', sub: 'Mindfulness in Plain English', xp: 150, note: true },
+        // technique: asks for a name, once per name. fallback: offered on a duplicate.
+        { id: 'book_new', label: 'Book exercise: new technique', xp: 250, note: true, technique: true, fallback: 'book' },
+      ],
+      fogged: [],
+    },
+    mastery: {
+      name: 'MASTERY',
+      skill: 'Guitar',
+      actions: [
+        { id: 'setlist', label: 'Setlist Run', sub: 'BLACK OPIUM and other projects', xp: 50 },
+      ],
+      fogged: ['Chords', 'Arpeggios', 'Scales', 'Lead/Solos'],
+    },
+  },
+
+  // XP to go from one level to the next. `below: 5` covers Lv 1 to Lv 5.
+  // Past the last bracket, every `bracketSize` levels costs `step` more XP.
+  LEVELS: {
+    brackets: [
+      { below: 5, xp: 1000 },
+      { below: 10, xp: 1250 },
+      { below: 20, xp: 1500 },
+      { below: 30, xp: 1750 },
+    ],
+    bracketSize: 10,
+    step: 250,
+  },
+
+  // TODO: amount not decided yet. Added once per day to the first Setlist Run,
+  // from day STREAK_BONUS_FROM_DAY of a streak. The UI hides the bonus line at 0.
+  STREAK_BONUS_XP: 0,
+  STREAK_BONUS_FROM_DAY: 2,
+
+  QUEST: {
+    id: 'backOnTrack',
+    title: 'Back on Track',
+    region: 'mastery',
+    action: 'setlist',
+    goal: '~45 min of guitar daily',
+    days: 7,
+    rewardLine: 'Reward: Palworld for me and Mariam',
+  },
+
+  // Add rewards here. unlock is one of:
+  //   { type: 'quest', quest: 'backOnTrack' }
+  //   { type: 'level', region: 'spirit', level: 5 }
+  REWARDS: [
+    {
+      id: 'palworld',
+      title: 'Palworld for Yannis and Mariam',
+      requirement: 'Complete the "Back on Track" week',
+      unlock: { type: 'quest', quest: 'backOnTrack' },
+    },
+  ],
+};
