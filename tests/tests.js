@@ -20,7 +20,7 @@ const at = (n, hour = 20) => new Date(2026, 10, 1 + n, hour).getTime();
 const dayOf = n => dayNumber(at(n));
 let nextId = 0;
 const entry = (region, action, ts, extra = {}) => ({ id: `e${nextId++}`, region, action, ts, ...extra });
-const run = (n, hour) => entry('mastery', 'setlist', at(n, hour));
+const run = (n, hour) => entry('guitar', 'setlist', at(n, hour));
 const runsOn = (...ns) => ns.map(n => run(n));
 const daysOf = log => questDays(log, CONFIG);
 const withBonus = xp => ({ ...CONFIG, STREAK_BONUS_XP: xp });
@@ -52,7 +52,8 @@ test('levels: progress inside a level', () => {
 test('xp: every action pays its flat amount', () => {
   const cases = [['fortune', 'recruit', 500], ['fortune', 'trial', 75], ['fortune', 'lesson', 50],
     ['fortune', 'retained', 100], ['fortune', 'founding', 15], ['spirit', 'guided', 50], ['spirit', 'unguided', 100], ['spirit', 'book', 150],
-    ['spirit', 'book_new', 250], ['mastery', 'setlist', 50]];
+    ['spirit', 'book_new', 250], ['guitar', 'setlist', 50], ['guitar', 'riff', 75], ['guitar', 'song', 150],
+    ['bass', 'riff', 75], ['bass', 'song', 150]];
   for (const [region, action, xp] of cases) eq(totalXp([entry(region, action, at(0))]), xp);
 });
 
@@ -71,7 +72,7 @@ test('stats: today count is per region and per calendar day', () => {
   const log = [entry('spirit', 'guided', at(0, 9)), entry('spirit', 'guided', at(0, 23)),
     entry('spirit', 'guided', at(-1, 23)), run(0)];
   const stats = regionStats(log, CONFIG, at(0, 23));
-  eq([stats.spirit.today, stats.mastery.today], [2, 1]);
+  eq([stats.spirit.today, stats.guitar.today], [2, 1]);
 });
 
 test('fortune: banked XP carries over and entries add to it', () => {
@@ -93,8 +94,8 @@ test('rollover: before 4 am counts for the previous day', () => {
 test('rollover: an after-midnight run keeps the streak and the today count', () => {
   const log = [run(0, 20), run(2, 1)]; // Sunday evening, then Monday night at 01:00 Tuesday
   eq(currentStreak(daysOf(log), dayNumber(at(2, 1), 4)).length, 2);
-  eq(regionStats(log, CONFIG, at(2, 3)).mastery.today, 1);
-  eq(regionStats(log, CONFIG, at(2, 4)).mastery.today, 0);
+  eq(regionStats(log, CONFIG, at(2, 3)).guitar.today, 1);
+  eq(regionStats(log, CONFIG, at(2, 4)).guitar.today, 0);
 });
 
 test('rollover: two sessions either side of midnight are one day', () => {
@@ -126,7 +127,7 @@ test('streak: a gap restarts the count', () => {
 
 test('streak: crosses month and year ends', () => {
   const log = [new Date(2026, 11, 31, 20), new Date(2027, 0, 1, 8)]
-    .map(d => entry('mastery', 'setlist', d.getTime()));
+    .map(d => entry('guitar', 'setlist', d.getTime()));
   eq(currentStreak(daysOf(log), dayNumber(new Date(2027, 0, 1, 9).getTime())).length, 2);
 });
 
@@ -157,9 +158,30 @@ test('bonus: pays from day 2, once per day, resets after a gap', () => {
   eq(totalXp(runsOn(0, 1, 3), cfg), 160);
 });
 
-test('bonus: only Setlist Runs get it', () => {
+test('bonus: only quest entries get it', () => {
   const log = [entry('spirit', 'guided', at(0)), entry('spirit', 'guided', at(1))];
   eq(totalXp(log, withBonus(10)), 100);
+});
+
+test('quest: any guitar or bass entry counts as a day', () => {
+  const log = [entry('guitar', 'riff', at(0)), entry('bass', 'practice', at(1), { minutes: 30 }),
+    entry('guitar', 'song', at(2)), entry('spirit', 'guided', at(3))];
+  eq(daysOf(log).size, 3);
+  eq(currentStreak(daysOf(log), dayOf(2)).length, 3);
+});
+
+test('practice: 50 XP an hour, prorated by minutes', () => {
+  const xp = minutes => totalXp([entry('guitar', 'practice', at(0), { minutes })]);
+  eq([xp(60), xp(30), xp(120), xp(0)], [50, 25, 100, 0]);
+  eq(totalXp([entry('bass', 'practice', at(0), { minutes: 45 })]), 38);
+});
+
+test('skills: each has its own XP, and old mastery entries become guitar', () => {
+  const log = [entry('guitar', 'song', at(0)), entry('bass', 'riff', at(0))];
+  const stats = regionStats(log, CONFIG, at(0));
+  eq([stats.guitar.total, stats.bass.total], [150, 75]);
+  const old = JSON.stringify({ version: 1, log: [{ id: 'a', region: 'mastery', action: 'setlist', ts: at(0) }], claimed: {} });
+  eq(parseBackup(old).log[0].region, 'guitar');
 });
 
 // ----- quest week -----

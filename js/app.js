@@ -1,6 +1,6 @@
 import { CONFIG } from './config.js';
 import {
-  backupStatus, findAction, gameDay, questDays, currentStreak, questWeek, regionStats, rewardStates,
+  backupStatus, entryXp, findAction, gameDay, questDays, currentStreak, questWeek, regionStats, rewardStates,
   scoreLog, techniqueTaken,
 } from './engine.js';
 import { createStore, parseBackup, toBackupJson } from './storage.js';
@@ -11,6 +11,7 @@ let data = store.load();
 let cursor = null; // data-key of the item the arrow rests on
 let lastLogAt = -Infinity;
 let dialogActions = {};
+let openGroup = null; // which Mastery folder is open
 
 const $ = selector => document.querySelector(selector);
 const esc = value => String(value).replace(/[&<>"']/g, c => (
@@ -33,7 +34,7 @@ function pick({ key, attrs = '', label, sub, right = '', cls = '' }) {
   </button>`;
 }
 
-const backButton = () => `<button class="box pick back" data-act="go" data-to="home">
+const backButton = (to = 'home') => `<button class="box pick back" data-act="go" data-to="${to}">
   ${ARROW}<span class="back-label">BACK</span></button>`;
 
 function regionCardInner(id, stats) {
@@ -69,10 +70,29 @@ function backupNudge() {
   })}</section>`;
 }
 
+const skillIds = id => CONFIG.TREES[id].skills.filter(k => !CONFIG.REGIONS[k].locked);
+
+// A tree card has no level or bar: just its skills' levels.
+function treeCardInner(id, stats) {
+  const tree = CONFIG.TREES[id];
+  const open = skillIds(id);
+  const today = open.reduce((n, k) => n + stats[k].today, 0);
+  return `<span class="card-band">
+      <span class="card-name">${esc(tree.name)}</span>
+    </span>
+    <span class="card-body" style="display:block">
+      <span class="card-skill">${esc(tree.skill)}</span>
+      <span class="card-stats">
+        <span>${open.map(k => `${esc(CONFIG.REGIONS[k].skill)} ${stats[k].level}`).join(' · ')}</span>
+        <span>Today: ${today}</span>
+      </span>
+    </span>`;
+}
+
 function homeView(stats) {
-  const cards = Object.keys(CONFIG.REGIONS).map(id => `
-    <button class="box pick card" data-region="${id}" data-act="go" data-to="${id}" aria-label="Open ${esc(CONFIG.REGIONS[id].name)}">
-      ${regionCardInner(id, stats)}
+  const cards = CONFIG.HOME.map(id => `
+    <button class="box pick card" data-region="${id}" data-act="go" data-to="${id}" aria-label="Open ${esc((CONFIG.TREES[id] || CONFIG.REGIONS[id]).name)}">
+      ${CONFIG.TREES[id] ? treeCardInner(id, stats) : regionCardInner(id, stats)}
     </button>`).join('');
   return `
     <section class="box hero">${spriteSvg()}<h1 class="hero-name">${esc(CONFIG.CHARACTER)}</h1></section>
@@ -96,7 +116,7 @@ function questPanel() {
   )).join('');
   return `<section class="box quest">
     <h2 class="title">QUEST: ${esc(q.title)}</h2>
-    <p class="dim num">Goal: ${esc(q.goal)}</p>
+    <p class="dim">${esc(q.goal)}</p>
     <p class="streak">Streak: ${streak} ${streak === 1 ? 'day' : 'days'}</p>
     ${CONFIG.STREAK_BONUS_XP > 0 ? `<p class="dim num">Streak bonus: +${CONFIG.STREAK_BONUS_XP} XP a day from day ${CONFIG.STREAK_BONUS_FROM_DAY}</p>` : ''}
     <div class="week" aria-label="${week.done} of ${week.length} days done">${cells}</div>
@@ -105,25 +125,55 @@ function questPanel() {
   </section>`;
 }
 
+const xpText = a => (a.perHour ? `+${a.perHour}/hr` : `+${a.xp}`);
+const actionPick = (id, a) => pick({
+  key: `log-${a.id}-${id}`,
+  attrs: `data-act="log" data-region-id="${id}" data-action="${a.id}"`,
+  label: a.label,
+  sub: a.sub,
+  right: `<span class="pick-xp">${xpText(a)}</span>`,
+});
+
+// One skill in the tree: a folder with its own level and XP bar.
+function skillView(id, stats) {
+  const region = CONFIG.REGIONS[id];
+  if (region.locked) {
+    return `<div class="folder locked"><button class="pick fogged" disabled>
+      <span class="pick-main"><span class="pick-label">${esc(region.skill)}</span></span>
+      <span class="fog-tag">LOCKED</span></button></div>`;
+  }
+  const s = stats[id];
+  const open = openGroup === id;
+  return `<div class="folder${open ? ' open' : ''}" data-region="${id}">
+    <button class="pick folder-head" data-key="group-${id}" data-act="toggle" data-group="${id}" aria-expanded="${open}">
+      ${ARROW}
+      <span class="pick-main">
+        <span class="pick-label">${esc(region.skill)}</span>
+        <span class="bar skill-bar"><span class="bar-fill" data-bar="${id}" style="width:${(s.into / s.needed) * 100}%"></span></span>
+        <span class="pick-sub skill-xp">${fmt(s.into)} / ${fmt(s.needed)} XP</span>
+      </span>
+      <span class="skill-lv">Lv ${s.level}</span>
+      <span class="chev" aria-hidden="true"></span>
+    </button>
+    ${open ? `<div class="folder-body">${region.actions.map(a => actionPick(id, a)).join('')}</div>` : ''}
+  </div>`;
+}
+
+function treeView(id, stats) {
+  const tree = CONFIG.TREES[id];
+  return `
+    ${backButton()}
+    <section class="box card card-static" data-region="${id}">${treeCardInner(id, stats)}</section>
+    <section class="box menu folders">${tree.skills.map(k => skillView(k, stats)).join('')}</section>
+    ${questPanel()}`;
+}
+
 function regionView(id, stats) {
   const region = CONFIG.REGIONS[id];
-  const buttons = region.actions.map(a => pick({
-    key: `log-${a.id}`,
-    attrs: `data-act="log" data-region-id="${id}" data-action="${a.id}"`,
-    label: a.label,
-    sub: a.sub,
-    right: `<span class="pick-xp">+${a.xp}</span>`,
-  })).join('');
-  const fogged = region.fogged.map(label => `<button class="pick fogged" disabled>
-      <span class="pick-main"><span class="pick-label">${esc(label)}</span></span>
-      <span class="fog-tag">LOCKED</span>
-    </button>`).join('');
   return `
     ${backButton()}
     <section class="box card card-static" data-region="${id}">${regionCardInner(id, stats)}</section>
-    <section class="box menu">${buttons}</section>
-    ${fogged ? `<section class="box fog-grid">${fogged}</section>` : ''}
-    ${id === CONFIG.QUEST.region ? questPanel() : ''}`;
+    <section class="box menu">${region.actions.map(a => actionPick(id, a)).join('')}</section>`;
 }
 
 function formatWhen(ts) {
@@ -145,7 +195,7 @@ function historyView() {
         <div class="entry-label">${esc(entryLabel(e))}</div>
         ${e.technique ? `<div class="dim">Technique: ${esc(e.technique)}</div>` : ''}
         ${e.note ? `<div class="dim">"${esc(e.note)}"</div>` : ''}
-        <div class="dim num">${esc(formatWhen(e.ts))}</div>
+        <div class="dim num">${esc(formatWhen(e.ts))}${e.minutes ? ` · ${e.minutes} min` : ''}</div>
       </div>
       <span class="entry-xp">+${scores.get(e.id)}</span>
       <button class="entry-del" data-act="delete" data-id="${esc(e.id)}" aria-label="Delete ${esc(entryLabel(e))}">DEL</button>
@@ -185,6 +235,7 @@ function settingsView() {
       <h2 class="title">BACKUP</h2>
       <p class="dim">iOS can clear app storage. Export now and then, and keep the file in iCloud Drive or Files.</p>
       <p class="dim num">${fmt(data.log.length)} ${data.log.length === 1 ? 'entry' : 'entries'} on this device.</p>
+      <p class="dim num">Cloud sync: ${esc(syncState)}</p>
       <p class="dim num">Last backup: ${lastBackup}</p>
       <button class="action" data-act="export">${ARROW}EXPORT BACKUP</button>
       <button class="action" data-act="import">${ARROW}IMPORT BACKUP</button>
@@ -195,14 +246,16 @@ function settingsView() {
 
 function currentRoute() {
   const route = location.hash.slice(1);
-  return CONFIG.REGIONS[route] || ['history', 'vault', 'settings'].includes(route) ? route : 'home';
+  return CONFIG.HOME.includes(route) || ['history', 'vault', 'settings'].includes(route) ? route : 'home';
 }
 
 function render() {
   const stats = regionStats(data.log, CONFIG, Date.now());
   const route = currentRoute();
   const views = { home: homeView, history: historyView, vault: vaultView, settings: settingsView };
-  $('#view').innerHTML = views[route] ? views[route](stats) : regionView(route, stats);
+  const view = views[route] || (CONFIG.TREES[route] ? treeView : regionView);
+  $('#view').innerHTML = timerBar() + view(route, stats);
+  tickTimer();
   if (cursor) document.querySelector(`[data-key="${CSS.escape(cursor)}"]`)?.classList.add('is-cursor');
   return stats;
 }
@@ -246,7 +299,10 @@ function showLevelUp(regionId, level) {
 function commit(change) {
   const before = data;
   data = change(structuredClone(data));
-  if (store.save(data)) return true;
+  if (store.save(data)) {
+    syncOut(before, data);
+    return true;
+  }
   data = before;
   toast('Could not save. Export a backup and free up storage.');
   return false;
@@ -370,6 +426,158 @@ function openConfirm(title, text, yesLabel, onYes) {
   });
 }
 
+// ----- timer -----
+
+// A running timer survives closing the app: it is just a start time on disk.
+const TIMER_KEY = 'gamifier.v1.timer';
+const loadTimer = () => {
+  try { return JSON.parse(localStorage.getItem(TIMER_KEY)) || null; } catch (err) { return null; }
+};
+const keepTimer = t => {
+  try { t ? localStorage.setItem(TIMER_KEY, JSON.stringify(t)) : localStorage.removeItem(TIMER_KEY); } catch (err) { /* timer stays in memory */ }
+  timer = t;
+};
+const saveTimer = t => {
+  keepTimer(t);
+  cloudWrite(cloud => cloud.doc('meta/timer').set({ timer: t }));
+};
+let timer = loadTimer();
+const clock = ms => {
+  const t = Math.max(0, Math.floor(ms / 1000));
+  const pad = n => String(n).padStart(2, '0');
+  return `${pad(Math.floor(t / 3600))}:${pad(Math.floor(t / 60) % 60)}:${pad(t % 60)}`;
+};
+
+function timerBar() {
+  const action = timer && findAction(CONFIG, timer.region, timer.action);
+  if (!action) return '';
+  return `<section class="box timer" data-region="${esc(timer.region)}">
+    <p class="dim">${esc(action.label)}</p>
+    <p class="timer-clock" id="timer-clock">${clock(Date.now() - timer.start)}</p>
+    <div class="stack">
+      <button class="action" data-act="timerStop">${ARROW}STOP AND LOG</button>
+      <button class="action" data-act="timerCancel">${ARROW}CANCEL TIMER</button>
+    </div>
+  </section>`;
+}
+
+function tickTimer() {
+  const el = $('#timer-clock');
+  if (el && timer) el.textContent = clock(Date.now() - timer.start);
+}
+setInterval(tickTimer, 1000);
+
+function startTimer(regionId, action) {
+  saveTimer({ region: regionId, action: action.id, start: Date.now() });
+  closeDialog();
+  render();
+}
+
+function openTimedDialog(regionId, action) {
+  if (timer) {
+    toast('A timer is already running.');
+    return;
+  }
+  const perHour = !!action.perHour;
+  openDialog(`
+    <h2 class="title">${esc(action.label)}</h2>
+    <p class="dim num">${perHour ? `${action.perHour} XP an hour` : `+${action.xp} XP`}</p>
+    <div class="stack">
+      <button type="button" class="action" data-dialog="start">${ARROW}START TIMER</button>
+    </div>
+    ${perHour ? `<label>Or enter the minutes
+      <input id="minutes" type="number" inputmode="numeric" min="1" max="720" autocomplete="off"></label>
+      <p class="error" id="dialog-error"></p>` : ''}
+    ${noteField('')}
+    <div class="stack">
+      <button type="submit" class="action" data-dialog="submit">${ARROW}${perHour ? 'LOG MINUTES' : 'LOG WITHOUT TIMER'}</button>
+      ${CANCEL}
+    </div>`, {
+    start: () => startTimer(regionId, action),
+    submit() {
+      const extra = noteValue();
+      if (perHour) {
+        const minutes = Math.round(Number($('#minutes').value));
+        if (!(minutes >= 1)) {
+          $('#dialog-error').textContent = 'Enter the minutes, or start the timer.';
+          return;
+        }
+        extra.minutes = minutes;
+      }
+      closeDialog();
+      logEntry(regionId, action.id, extra);
+    },
+    cancel: closeDialog,
+  });
+}
+
+// ----- cloud sync -----
+
+// When the page runs as a Claude artifact it has a shared database, so the phone
+// and the computer see the same log. Anywhere else this stays off and everything
+// lives in localStorage as before. The database is the source of truth once on:
+// each entry is one document in `log`, claimed rewards and backup time are in
+// `meta/state`, and a running timer is in `meta/timer`.
+let cloud = null;
+let syncState = 'local only';
+let writeQueue = Promise.resolve();
+
+function cloudWrite(job) {
+  if (!cloud) return;
+  writeQueue = writeQueue.then(() => job(cloud)).catch(() => {
+    syncState = 'last change did not sync';
+    toast('Could not sync that change.');
+  });
+}
+
+function syncOut(before, after) {
+  if (!cloud) return;
+  const had = new Set(before.log.map(e => e.id));
+  const has = new Set(after.log.map(e => e.id));
+  for (const e of after.log) if (!had.has(e.id)) cloudWrite(c => c.doc(`log/${e.id}`).set(e));
+  for (const e of before.log) if (!has.has(e.id)) cloudWrite(c => c.doc(`log/${e.id}`).delete());
+  if (JSON.stringify(before.claimed) !== JSON.stringify(after.claimed) || before.lastBackupAt !== after.lastBackupAt) {
+    cloudWrite(c => c.doc('meta/state').set({ seeded: true, claimed: after.claimed, lastBackupAt: after.lastBackupAt || null }));
+  }
+}
+
+async function startSync() {
+  const db = await window.claude?.use?.('db');
+  if (!db) return;
+  try {
+    // First run on the cloud: upload what this device already has, once.
+    const meta = await db.doc('meta/state').get();
+    if (!meta.exists) {
+      for (const e of data.log) await db.doc(`log/${e.id}`).set(e);
+      await db.doc('meta/state').set({ seeded: true, claimed: data.claimed, lastBackupAt: data.lastBackupAt || null });
+    }
+    cloud = db;
+    syncState = 'on';
+    db.collection('log').onSnapshot(snap => {
+      if (snap.metadata.fromCache && snap.empty) return;
+      data = { ...data, log: snap.docs.map(d => d.data()) };
+      store.save(data);
+      render();
+    }, () => { syncState = 'lost'; });
+    db.doc('meta/state').onSnapshot(snap => {
+      const m = snap.data();
+      if (!m) return;
+      data = { ...data, claimed: m.claimed || {} };
+      if (Number.isFinite(m.lastBackupAt)) data.lastBackupAt = m.lastBackupAt; else delete data.lastBackupAt;
+      store.save(data);
+      render();
+    });
+    db.doc('meta/timer').onSnapshot(snap => {
+      keepTimer(snap.data()?.timer || null);
+      render();
+    });
+  } catch (err) {
+    cloud = null;
+    syncState = 'unavailable';
+  }
+  render();
+}
+
 // ----- backup -----
 
 async function exportBackup() {
@@ -429,10 +637,16 @@ const actions = {
     location.hash = el.dataset.to === 'home' ? '' : el.dataset.to;
     window.scrollTo(0, 0);
   },
+  toggle(el) {
+    openGroup = openGroup === el.dataset.group ? null : el.dataset.group;
+    render();
+  },
   log(el) {
     const regionId = el.dataset.regionId;
     const action = findAction(CONFIG, regionId, el.dataset.action);
-    if (action.technique) {
+    if (action.minutes || action.timed) {
+      openTimedDialog(regionId, action);
+    } else if (action.technique) {
       openTechniqueDialog(regionId, action);
     } else if (action.note) {
       openNoteDialog(regionId, action);
@@ -442,6 +656,24 @@ const actions = {
       lastLogAt = performance.now();
       logEntry(regionId, action.id);
     }
+  },
+  timerStop() {
+    if (!timer) return;
+    const { region, action } = timer;
+    const minutes = Math.round((Date.now() - timer.start) / 60000);
+    saveTimer(null);
+    if (minutes < 1) {
+      render();
+      toast('Under a minute, not logged.');
+      return;
+    }
+    logEntry(region, action, { minutes });
+  },
+  timerCancel() {
+    openConfirm('Cancel timer?', 'The time so far will not be logged.', 'YES, CANCEL', () => {
+      saveTimer(null);
+      render();
+    });
   },
   undo(el) {
     if (commit(d => { d.log = d.log.filter(e => e.id !== el.dataset.id); return d; })) {
@@ -511,6 +743,7 @@ document.addEventListener('visibilitychange', () => {
 document.addEventListener('touchstart', () => {}, { passive: true });
 
 render();
+startSync();
 
 if ('serviceWorker' in navigator) {
   navigator.serviceWorker.register('./sw.js').catch(() => {});

@@ -22,29 +22,51 @@ export const CONFIG = {
         { id: 'retained', label: 'Scholar retained 1 month', xp: 100 },
         { id: 'founding', label: 'Founding Roster', xp: 15 },
       ],
-      fogged: [],
     },
     spirit: {
       name: 'SPIRIT',
       skill: 'Meditation Practice',
       actions: [
-        { id: 'guided', label: 'Guided session', sub: 'Balance app', xp: 50 },
-        { id: 'unguided', label: 'Unguided sit', xp: 100 },
+        { id: 'guided', label: 'Guided session', sub: 'Balance app', xp: 50, timed: true },
+        { id: 'unguided', label: 'Unguided sit', xp: 100, timed: true },
         { id: 'book', label: 'Book exercise', sub: 'Mindfulness in Plain English', xp: 150, note: true },
         // technique: asks for a name, once per name. fallback: offered on a duplicate.
         { id: 'book_new', label: 'Book exercise: new technique', xp: 250, note: true, technique: true, fallback: 'book' },
       ],
-      fogged: [],
     },
-    mastery: {
-      name: 'MASTERY',
+    // Mastery is a skill tree (see TREES): it has no level of its own.
+    // Each skill below is a region with its own XP and level.
+    guitar: {
+      name: 'GUITAR',
       skill: 'Guitar',
       actions: [
         { id: 'setlist', label: 'Setlist Run', sub: 'BLACK OPIUM and other projects', xp: 50 },
+        // perHour: XP is prorated by the minutes logged (manual or from the timer).
+        { id: 'practice', label: 'Practice guitar', sub: '50 XP an hour', perHour: 50, minutes: true },
+        { id: 'riff', label: 'Learn new guitar riff', xp: 75 },
+        { id: 'song', label: 'Complete a song', xp: 150 },
       ],
-      fogged: ['Chords', 'Arpeggios', 'Scales', 'Lead/Solos'],
     },
+    bass: {
+      name: 'BASS',
+      skill: 'Bass',
+      actions: [
+        { id: 'practice', label: 'Practice bass', sub: '50 XP an hour', perHour: 50, minutes: true },
+        { id: 'riff', label: 'Learn new bass riff', xp: 75 },
+        { id: 'song', label: 'Complete a song', xp: 150 },
+      ],
+    },
+    production: { name: 'PRODUCTION', skill: 'Production', locked: true, actions: [] },
+    vocals: { name: 'VOCALS', skill: 'Vocals', locked: true, actions: [] },
   },
+
+  // Skill trees: a parent screen with no level, listing skills that each have their own.
+  TREES: {
+    mastery: { name: 'MASTERY', skill: 'Skill tree', skills: ['guitar', 'bass', 'production', 'vocals'] },
+  },
+
+  // Cards on the home screen, in order. A tree id opens its skill tree.
+  HOME: ['fortune', 'spirit', 'mastery'],
 
   // XP to go from one level to the next. `below: 5` covers Lv 1 to Lv 5.
   // Past the last bracket, every `bracketSize` levels costs `step` more XP.
@@ -59,17 +81,17 @@ export const CONFIG = {
     step: 250,
   },
 
-  // TODO: amount not decided yet. Added once per day to the first Setlist Run,
+  // TODO: amount not decided yet. Added once per day to the first quest entry,
   // from day STREAK_BONUS_FROM_DAY of a streak. The UI hides the bonus line at 0.
   STREAK_BONUS_XP: 0,
   STREAK_BONUS_FROM_DAY: 2,
 
+  // Any entry in one of these regions counts as a quest day.
   QUEST: {
     id: 'backOnTrack',
     title: 'Back on Track',
-    region: 'mastery',
-    action: 'setlist',
-    goal: '~45 min of guitar daily',
+    regions: ['guitar', 'bass'],
+    goal: 'Invite music into daily',
     days: 7,
     rewardLine: 'Reward: Palworld for me and Mariam',
   },

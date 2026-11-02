@@ -29,7 +29,7 @@
 }
 [data-region='fortune'] { --c: var(--fortune); }
 [data-region='spirit'] { --c: var(--spirit); }
-[data-region='mastery'] { --c: var(--mastery); }
+[data-region='mastery'], [data-region='guitar'], [data-region='bass'] { --c: var(--mastery); }
 
 * { box-sizing: border-box; margin: 0; padding: 0; }
 html { background: var(--bg); -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
@@ -315,3 +315,24 @@ dialog input:focus { outline: 2px solid var(--ink); outline-offset: 1px; }
   .hero svg, .levelup-title, #levelup { animation: none; }
   .bar-fill, #toast { transition: none; }
 }
+
+/* Mastery folders */
+.folders > .folder + .folder { border-top: 2px solid #dcdcdc; }
+.folder-head .pick-label { font: 400 13px/1.4 var(--title); }
+.chev { flex: none; width: 10px; height: 10px; border-right: 3px solid var(--ink); border-bottom: 3px solid var(--ink); transform: rotate(-45deg); margin-right: 4px; }
+.folder.open .chev { transform: rotate(45deg); }
+.folder-body { margin: 0 0 6px 14px; padding-left: 8px; border-left: 3px solid var(--ink); }
+.folder-body > .pick + .pick { border-top: 2px solid #dcdcdc; }
+.folder-body .fog-grid { padding: 6px 0 0; }
+.folder.locked .pick-label { font: 400 13px/1.4 var(--title); }
+
+/* Skill folders */
+.folder-head { gap: 8px; }
+.folder-head .pick-label { font: 400 13px/1.4 var(--title); }
+.skill-bar { display: block; margin: 6px 0 2px; height: 10px; }
+.skill-lv { flex: none; font: 400 11px/1 var(--title); }
+
+/* Timer */
+.timer { text-align: center; }
+.timer-clock { font: 400 28px/1.4 var(--title); margin: 4px 0 10px; }
+.skill-xp { font: 400 9px/1.4 var(--title); }

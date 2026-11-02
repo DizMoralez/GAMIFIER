@@ -47,7 +47,9 @@ export function parseBackup(text) {
       && typeof e.action === 'string' && Number.isFinite(e.ts);
     if (!valid || ids.has(e.id)) throw new Error(`Entry ${i + 1} is damaged.`);
     ids.add(e.id);
-    const entry = { id: e.id, region: e.region, action: e.action, ts: e.ts };
+    // Mastery used to be one region; its entries were all guitar.
+    const entry = { id: e.id, region: e.region === 'mastery' ? 'guitar' : e.region, action: e.action, ts: e.ts };
+    if (Number.isFinite(e.minutes) && e.minutes >= 0) entry.minutes = e.minutes;
     if (typeof e.note === 'string') entry.note = e.note;
     if (typeof e.technique === 'string') entry.technique = e.technique;
     return entry;

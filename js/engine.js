@@ -49,10 +49,9 @@ const weekdayLetter = day => WEEKDAYS[new Date(day * DAY_MS).getUTCDay()];
 // ----- streak and quest -----
 
 export function questDays(log, cfg) {
-  const { region, action } = cfg.QUEST;
   const days = new Set();
   for (const e of log) {
-    if (e.region === region && e.action === action) days.add(gameDay(e.ts, cfg));
+    if (cfg.QUEST.regions.includes(e.region)) days.add(gameDay(e.ts, cfg));
   }
   return days;
 }
@@ -99,6 +98,12 @@ export function findAction(cfg, regionId, actionId) {
   return region ? region.actions.find(a => a.id === actionId) : undefined;
 }
 
+// Flat XP, or for perHour actions XP prorated by the minutes on the entry.
+export function entryXp(action, entry) {
+  if (!action.perHour) return action.xp;
+  return Math.round(action.perHour * Math.max(0, entry.minutes || 0) / 60);
+}
+
 // Returns Map(entry id -> XP). Entries the config no longer knows score 0.
 export function scoreLog(log, cfg) {
   const days = questDays(log, cfg);
@@ -106,8 +111,8 @@ export function scoreLog(log, cfg) {
   const scores = new Map();
   for (const e of [...log].sort((a, b) => a.ts - b.ts)) {
     const action = findAction(cfg, e.region, e.action);
-    let xp = action ? action.xp : 0;
-    if (cfg.STREAK_BONUS_XP > 0 && e.region === cfg.QUEST.region && e.action === cfg.QUEST.action) {
+    let xp = action ? entryXp(action, e) : 0;
+    if (cfg.STREAK_BONUS_XP > 0 && cfg.QUEST.regions.includes(e.region)) {
       const day = gameDay(e.ts, cfg);
       if (!bonusPaid.has(day)) {
         bonusPaid.add(day);
