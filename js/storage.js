@@ -4,7 +4,20 @@
 const VERSION = 1;
 const emptyData = () => ({ version: VERSION, log: [], claimed: {} });
 
-export function createStore(backend = globalThis.localStorage, key = 'gamifier.v1.data') {
+// Sandboxed pages (such as a Claude artifact) can refuse to even look at localStorage.
+// Fall back to memory so the app still runs, and the cloud copy keeps the data.
+function defaultBackend() {
+  try {
+    const ls = globalThis.localStorage;
+    ls.getItem('gamifier.probe');
+    return ls;
+  } catch (err) {
+    const mem = new Map();
+    return { getItem: k => (mem.has(k) ? mem.get(k) : null), setItem: (k, v) => { mem.set(k, String(v)); } };
+  }
+}
+
+export function createStore(backend = defaultBackend(), key = 'gamifier.v1.data') {
   return {
     load() {
       const raw = backend.getItem(key);

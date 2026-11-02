@@ -89,7 +89,7 @@ function treeCardInner(id, stats) {
     </span>`;
 }
 
-function homeView(stats) {
+function homeView(_route, stats) {
   const cards = CONFIG.HOME.map(id => `
     <button class="box pick card" data-region="${id}" data-act="go" data-to="${id}" aria-label="Open ${esc((CONFIG.TREES[id] || CONFIG.REGIONS[id]).name)}">
       ${CONFIG.TREES[id] ? treeCardInner(id, stats) : regionCardInner(id, stats)}
