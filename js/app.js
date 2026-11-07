@@ -172,7 +172,7 @@ function homeView(_route, stats) {
     </button>`).join('');
   return `
     <section class="box hero">${spriteSvg()}<div class="hero-info"><h1 class="hero-name">${esc(CONFIG.CHARACTER)}</h1>
-      <div class="chips"><span class="tag">${warmedToday() ? 'WARMED +20%' : 'GROUNDED'}</span><span class="tag">TODAY +${fmt(todayXp())}</span></div></div></section>
+      <div class="chips">${warmedToday() ? '<span class="tag">WARMED +20%</span>' : ''}<span class="tag">TODAY +${fmt(todayXp())}</span></div></div></section>
     ${backupNudge()}
     ${questOverview()}
     ${cards}
