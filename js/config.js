@@ -1,7 +1,7 @@
 // Everything tweakable lives here. XP is derived from the log using these
 // values, so changing an XP number also re-scores past entries.
 export const CONFIG = {
-  VERSION: '1.08',
+  VERSION: '1.09',
   CHARACTER: 'YANCHI',
 
   // Hour a new game day starts. Until then, sessions count for the previous day.
@@ -20,8 +20,9 @@ export const CONFIG = {
         // recruit and retained are hidden: recruits are logged from the Scholars screen,
         // retention is logged by the monthly scheduled task (1st of the month).
         { id: 'recruit', label: 'Recruit new Scholar', xp: 500, hidden: true },
-        { id: 'trial', label: 'Trial lesson', xp: 100 },
-        { id: 'lesson', label: 'Lesson delivered', xp: 50 },
+        // trial and lesson are logged by the nightly calendar sync (a lesson that is not red = delivered).
+        { id: 'trial', label: 'Trial lesson', xp: 100, hidden: true },
+        { id: 'lesson', label: 'Lesson delivered', xp: 50, hidden: true },
         { id: 'retained', label: 'Scholar retained 1 month', xp: 100, hidden: true },
       ],
     },
@@ -143,32 +144,36 @@ export const CONFIG = {
       rewardLine: 'Reward: Palworld for me and Mariam',
     },
     {
-      id: 'backToClass',
-      type: 'count',
+      // roster: counts the ACTIVE roster (CONFIG.SCHOLARS / Scholars screen), so removing a Scholar lowers it.
+      id: 'classPart1',
+      type: 'roster',
       home: 'fortune',
-      title: 'Class in Session: Part 1',
-      region: 'fortune',
-      actions: ['recruit'],
-      goal: 'Reach 7 Scholars',
-      target: 7,
-      startCount: 4,       // Scholars already gained before 7 Nov 2026
-      since: '2026-11-07', // recruits logged from this day add to startCount
+      title: 'Class in Session: Part I',
+      goal: 'Reach 3 Scholars',
+      target: 3,
       unit: 'Scholars',
-      rewardLine: 'Reward: title "Senior Teacher"',
+      rewardLine: 'Reward: title "Teacher"',
     },
     {
       // after: stays hidden until that quest is complete (gradual unlock).
       id: 'classPart2',
-      type: 'count',
+      type: 'roster',
       home: 'fortune',
-      after: 'backToClass',
+      after: 'classPart1',
       title: 'Class in Session: Part II',
-      region: 'fortune',
-      actions: ['recruit'],
+      goal: 'Reach 7 Scholars',
+      target: 7,
+      unit: 'Scholars',
+      rewardLine: 'Reward: title "Senior Teacher"',
+    },
+    {
+      id: 'classPart3',
+      type: 'roster',
+      home: 'fortune',
+      after: 'classPart2',
+      title: 'Class in Session: Part III',
       goal: 'Reach 10 Scholars',
       target: 10,
-      startCount: 4,
-      since: '2026-11-07',
       unit: 'Scholars',
       rewardLine: 'Reward: title "Headmaster"',
     },
@@ -191,17 +196,23 @@ export const CONFIG = {
       unlock: { type: 'level', region: 'fortune', level: 4 },
     },
     {
-      id: 'seniorTeacher',
-      title: 'Title: Senior Teacher',
-      requirement: 'Complete "Class in Session: Part 1" (7 Scholars)',
-      unlock: { type: 'quest', quest: 'backToClass' },
+      id: 'teacher',
+      title: 'Title: Teacher',
+      requirement: 'Complete "Class in Session: Part I" (3 Scholars)',
+      unlock: { type: 'quest', quest: 'classPart1' },
     },
     {
-      // Shown in the vault only once Part II is visible.
+      id: 'seniorTeacher',
+      title: 'Title: Senior Teacher',
+      requirement: 'Complete "Class in Session: Part II" (7 Scholars)',
+      unlock: { type: 'quest', quest: 'classPart2' },
+    },
+    {
+      // Shown in the vault only once Part III is visible.
       id: 'headmaster',
       title: 'Title: Headmaster',
-      requirement: 'Complete "Class in Session: Part II" (10 Scholars)',
-      unlock: { type: 'quest', quest: 'classPart2' },
+      requirement: 'Complete "Class in Session: Part III" (10 Scholars)',
+      unlock: { type: 'quest', quest: 'classPart3' },
     },
   ],
 };

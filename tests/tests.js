@@ -65,11 +65,29 @@ test('xp: deleting an entry recalculates level and total', () => {
   eq(regionStats(log.slice(1), CONFIG, at(3)).spirit.level, 1);
 });
 
-test('class part II: 10 Scholars, same recruits as part I', () => {
-  const q2 = CONFIG.QUESTS.find(q => q.id === 'classPart2');
-  const recruits = n => Array.from({ length: n }, (_, i) => entry('fortune', 'recruit', at(10 + i)));
-  eq(questProgress(q2, recruits(3), CONFIG, at(20)), { done: 7, target: 10, complete: false });
-  eq(questProgress(q2, recruits(6), CONFIG, at(20)).complete, true);
+test('class quests: Teacher 3, Senior Teacher 7, Headmaster 10, counted from the active roster', () => {
+  const q = id => CONFIG.QUESTS.find(x => x.id === id);
+  const names = n => Array.from({ length: n }, (_, i) => 'S' + i);
+  eq(questProgress(q('classPart1'), [], CONFIG, at(0), names(2)), { done: 2, target: 3, complete: false });
+  eq(questProgress(q('classPart1'), [], CONFIG, at(0), names(3)).complete, true);
+  eq(questProgress(q('classPart2'), [], CONFIG, at(0), names(6)).complete, false);
+  eq(questProgress(q('classPart2'), [], CONFIG, at(0), names(7)).complete, true);
+  eq(questProgress(q('classPart3'), [], CONFIG, at(0), names(12)), { done: 10, target: 10, complete: true });
+  eq(questProgress(q('classPart3'), [], CONFIG, at(0), names(9)).complete, false);
+});
+
+test('class rewards follow the roster: removing a Scholar locks the title again', () => {
+  const names = n => Array.from({ length: n }, (_, i) => 'S' + i);
+  const st = n => Object.fromEntries(rewardStates([], {}, CONFIG, names(n)).map(r => [r.id, r.state]));
+  eq([st(3).teacher, st(3).seniorTeacher, st(3).headmaster], ['unlocked', 'locked', 'locked']);
+  eq([st(7).seniorTeacher, st(7).headmaster], ['unlocked', 'locked']);
+  eq(st(10).headmaster, 'unlocked');
+  eq(st(6).seniorTeacher, 'locked');
+});
+
+test('lesson and trial are hidden actions that still score', () => {
+  eq(CONFIG.REGIONS.fortune.actions.filter(a => a.hidden).map(a => a.id).sort(), ['lesson', 'recruit', 'retained', 'trial']);
+  eq(totalXp([entry('fortune', 'lesson', at(0)), entry('fortune', 'trial', at(0))]), 150);
 });
 
 test('xp: entries unknown to the config score 0 and do not crash', () => {
@@ -275,38 +293,27 @@ test('week: a missed day resets progress', () => {
   eq(questWeek(daysOf(runsOn(0, 1, 2, 5)), dayOf(5), 7).done, 1);
 });
 
-// ----- count quest: Class in Session -----
+// ----- count quest type (engine feature, not used by the live config) -----
 
-// The tests set their own start, so they don't depend on the live numbers in config.
-const backToClass = { ...CONFIG.QUESTS.find(q => q.id === 'backToClass'), startCount: 0, since: undefined };
+const countQuest = { id: 'c', type: 'count', region: 'fortune', actions: ['recruit'], target: 7, startCount: 0 };
 const recruits = n => Array.from({ length: n }, (_, i) => entry('fortune', 'recruit', at(i)));
 
-test('class: counts recruits only, 7 completes it, capped at 7', () => {
-  const other = [entry('fortune', 'lesson', at(0)), entry('fortune', 'trial', at(0)), entry('guitar', 'song', at(0))];
-  eq(questProgress(backToClass, [...recruits(6), ...other], CONFIG, at(9)), { done: 6, target: 7, complete: false });
-  eq(questProgress(backToClass, recruits(7), CONFIG, at(9)).complete, true);
-  eq(questProgress(backToClass, recruits(9), CONFIG, at(9)).done, 7);
+test('count quest: counts its actions only, capped at target', () => {
+  const other = [entry('fortune', 'lesson', at(0)), entry('guitar', 'song', at(0))];
+  eq(questProgress(countQuest, [...recruits(6), ...other], CONFIG, at(9)), { done: 6, target: 7, complete: false });
+  eq(questProgress(countQuest, recruits(9), CONFIG, at(9)).done, 7);
 });
 
-test('class: `since` ignores earlier recruits; works as a reward unlock', () => {
-  const q = { ...backToClass, since: '2026-11-03' };
-  eq(questProgress(q, recruits(7), CONFIG, at(9)).done, 5);
-  const cfg = { ...CONFIG, QUESTS: [backToClass], REWARDS: [{ id: 'r', unlock: { type: 'quest', quest: 'backToClass' } }] };
-  eq(rewardStates(recruits(6), {}, cfg)[0].state, 'locked');
-  eq(rewardStates(recruits(7), {}, cfg)[0].state, 'unlocked');
+test('count quest: since + startCount', () => {
+  const q = { ...countQuest, startCount: 4, since: '2026-11-03' };
+  eq(questProgress(q, [], CONFIG, at(9)), { done: 4, target: 7, complete: false });
+  eq(questProgress(q, recruits(4), CONFIG, at(9)).done, 6);
 });
 
 test('streak quest progress matches the week and streak', () => {
   const q = CONFIG.QUESTS.find(x => x.type === 'streak');
   const p = questProgress(q, runsOn(0, 1, 2), CONFIG, at(2));
   eq([p.done, p.target, p.streak, p.complete, p.cleared], [3, 7, 3, false, false]);
-});
-
-test('class: startCount adds to recruits logged since the start day', () => {
-  const q = { ...backToClass, startCount: 4, since: '2026-11-03' };
-  eq(questProgress(q, [], CONFIG, at(9)), { done: 4, target: 7, complete: false });
-  eq(questProgress(q, recruits(4), CONFIG, at(9)).done, 6);   // 3 and 4 Nov count, 1 and 2 Nov do not
-  eq(questProgress(q, recruits(7), CONFIG, at(9)).complete, true);
 });
 
 // ----- techniques -----

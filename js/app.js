@@ -100,7 +100,7 @@ function groupCardInner(id, stats) {
 const questDone = id => {
   const q = CONFIG.QUESTS.find(x => x.id === id);
   if (!q) return false;
-  const p = questProgress(q, data.log, CONFIG, Date.now());
+  const p = questProgress(q, data.log, CONFIG, Date.now(), scholars());
   return p.complete || !!p.cleared;
 };
 const questVisible = q => !q.after || questDone(q.after);
@@ -120,7 +120,7 @@ function questOverview() {
   if (!visibleQuests().length) return '';
   const now = Date.now();
   const rows = visibleQuests().map(q => {
-    const p = questProgress(q, data.log, CONFIG, now);
+    const p = questProgress(q, data.log, CONFIG, now, scholars());
     const clear = p.complete || p.cleared;
     return `<button class="pick quest-row" data-region="${esc(q.home)}" data-key="quest-${esc(q.id)}" data-act="go" data-to="${esc(q.home)}">
       ${ARROW}
@@ -141,7 +141,7 @@ function questOverview() {
 }
 
 function questPanel(q) {
-  const p = questProgress(q, data.log, CONFIG, Date.now());
+  const p = questProgress(q, data.log, CONFIG, Date.now(), scholars());
   const done = p.complete || p.cleared;
   let body;
   if (q.type === 'streak') {
@@ -308,7 +308,7 @@ function scholarsView() {
 }
 
 function vaultView() {
-  const rows = rewardStates(data.log, data.claimed, CONFIG).filter(rewardVisible).map(r => {
+  const rows = rewardStates(data.log, data.claimed, CONFIG, scholars()).filter(rewardVisible).map(r => {
     const foot = {
       locked: '<span class="tag">LOCKED</span>',
       unlocked: `<button class="action" data-act="claim" data-id="${esc(r.id)}">${ARROW}MARK CLAIMED</button>`,

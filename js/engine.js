@@ -107,7 +107,11 @@ export function questCount(quest, log) {
 // One shape for every quest type, for the UI.
 //   streak: done/target is this quest week; complete once any run reached `days`.
 //   count:  done is capped at target.
-export function questProgress(quest, log, cfg, now) {
+export function questProgress(quest, log, cfg, now, roster = cfg.SCHOLARS) {
+  if (quest.type === 'roster') {
+    const n = roster.length;
+    return { done: Math.min(n, quest.target), target: quest.target, complete: n >= quest.target };
+  }
   if (quest.type === 'count') {
     const count = questCount(quest, log);
     return { done: Math.min(count, quest.target), target: quest.target, complete: count >= quest.target };
@@ -211,10 +215,12 @@ export function backupStatus(data, now, cfg) {
 
 // ----- rewards -----
 
-function isUnlocked(unlock, log, cfg) {
+function isUnlocked(unlock, log, cfg, roster) {
   const quest = unlock.type === 'quest' && cfg.QUESTS.find(q => q.id === unlock.quest);
   if (quest) {
-    return quest.type === 'count'
+    return quest.type === 'roster'
+      ? roster.length >= quest.target
+      : quest.type === 'count'
       ? questCount(quest, log) >= quest.target
       : longestStreak(questDays(log, cfg)) >= quest.days;
   }
@@ -225,9 +231,9 @@ function isUnlocked(unlock, log, cfg) {
 }
 
 // Returns each reward with state 'locked' | 'unlocked' | 'claimed'.
-export function rewardStates(log, claimed, cfg) {
+export function rewardStates(log, claimed, cfg, roster = cfg.SCHOLARS) {
   return cfg.REWARDS.map(reward => {
-    const open = isUnlocked(reward.unlock, log, cfg);
+    const open = isUnlocked(reward.unlock, log, cfg, roster);
     return { ...reward, state: !open ? 'locked' : claimed[reward.id] ? 'claimed' : 'unlocked' };
   });
 }
