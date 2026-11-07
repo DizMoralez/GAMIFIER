@@ -9,7 +9,7 @@ ROOT = Path(__file__).resolve().parent.parent
 BACKGROUND = (0x7a, 0x7a, 0x7a)
 # Pixel scale per icon size. The sprite stays inside the central area that
 # iOS and maskable icon masks never crop.
-SIZES = {180: 3, 192: 3, 512: 8}
+SIZES = {180: 2, 192: 2, 512: 5}
 
 
 def hex_rgb(value):

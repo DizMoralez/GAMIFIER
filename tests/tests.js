@@ -170,10 +170,16 @@ test('quest: any guitar or bass entry counts as a day', () => {
   eq(currentStreak(daysOf(log), dayOf(2)).length, 3);
 });
 
-test('practice: 50 XP an hour, prorated by minutes', () => {
+test('setlist: 90 XP an hour with minutes, old entries without minutes keep 50', () => {
+  const xp = minutes => totalXp([entry('guitar', 'setlist', at(0), { minutes })]);
+  eq([xp(60), xp(30), xp(20)], [90, 45, 30]);
+  eq(totalXp([entry('guitar', 'setlist', at(0))]), 50);
+});
+
+test('practice: 60 XP an hour, prorated by minutes', () => {
   const xp = minutes => totalXp([entry('guitar', 'practice', at(0), { minutes })]);
-  eq([xp(60), xp(30), xp(120), xp(0)], [50, 25, 100, 0]);
-  eq(totalXp([entry('bass', 'practice', at(0), { minutes: 45 })]), 38);
+  eq([xp(60), xp(30), xp(120), xp(0)], [60, 30, 120, 0]);
+  eq(totalXp([entry('bass', 'practice', at(0), { minutes: 45 })]), 45);
 });
 
 test('skills: each has its own XP, and old mastery entries become guitar', () => {
@@ -216,7 +222,8 @@ test('week: a missed day resets progress', () => {
 
 // ----- count quest: Back to Class -----
 
-const backToClass = CONFIG.QUESTS.find(q => q.id === 'backToClass');
+// The tests set their own start, so they don't depend on the live numbers in config.
+const backToClass = { ...CONFIG.QUESTS.find(q => q.id === 'backToClass'), startCount: 0, since: undefined };
 const recruits = n => Array.from({ length: n }, (_, i) => entry('fortune', 'recruit', at(i)));
 
 test('class: counts recruits only, 7 completes it, capped at 7', () => {
@@ -229,7 +236,7 @@ test('class: counts recruits only, 7 completes it, capped at 7', () => {
 test('class: `since` ignores earlier recruits; works as a reward unlock', () => {
   const q = { ...backToClass, since: '2026-11-03' };
   eq(questProgress(q, recruits(7), CONFIG, at(9)).done, 5);
-  const cfg = { ...CONFIG, REWARDS: [{ id: 'r', unlock: { type: 'quest', quest: 'backToClass' } }] };
+  const cfg = { ...CONFIG, QUESTS: [backToClass], REWARDS: [{ id: 'r', unlock: { type: 'quest', quest: 'backToClass' } }] };
   eq(rewardStates(recruits(6), {}, cfg)[0].state, 'locked');
   eq(rewardStates(recruits(7), {}, cfg)[0].state, 'unlocked');
 });
@@ -238,6 +245,13 @@ test('streak quest progress matches the week and streak', () => {
   const q = CONFIG.QUESTS.find(x => x.type === 'streak');
   const p = questProgress(q, runsOn(0, 1, 2), CONFIG, at(2));
   eq([p.done, p.target, p.streak, p.complete, p.cleared], [3, 7, 3, false, false]);
+});
+
+test('class: startCount adds to recruits logged since the start day', () => {
+  const q = { ...backToClass, startCount: 4, since: '2026-11-03' };
+  eq(questProgress(q, [], CONFIG, at(9)), { done: 4, target: 7, complete: false });
+  eq(questProgress(q, recruits(4), CONFIG, at(9)).done, 6);   // 3 and 4 Nov count, 1 and 2 Nov do not
+  eq(questProgress(q, recruits(7), CONFIG, at(9)).complete, true);
 });
 
 // ----- techniques -----

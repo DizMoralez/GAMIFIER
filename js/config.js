@@ -1,7 +1,7 @@
 // Everything tweakable lives here. XP is derived from the log using these
 // values, so changing an XP number also re-scores past entries.
 export const CONFIG = {
-  VERSION: '1.01',
+  VERSION: '1.02',
   CHARACTER: 'YANCHI',
 
   // Hour a new game day starts. Until then, sessions count for the previous day.
@@ -41,10 +41,11 @@ export const CONFIG = {
       name: 'GUITAR',
       skill: 'Guitar',
       actions: [
-        { id: 'setlist', label: 'Setlist Run', sub: 'BLACK OPIUM and other projects', xp: 50 },
+        // xp: what an old Setlist Run without minutes still earns (they were flat before 1.02).
+        { id: 'setlist', label: 'Setlist Run', sub: 'BLACK OPIUM and more, 90 XP an hour', perHour: 90, minutes: true, xp: 50 },
         // perHour: XP is prorated by the minutes logged (manual or from the timer).
-        { id: 'practice', label: 'Practice guitar', sub: '50 XP an hour', perHour: 50, minutes: true },
-        { id: 'riff', label: 'Learn new guitar riff', xp: 75 },
+        { id: 'practice', label: 'Practice guitar', sub: '60 XP an hour', perHour: 60, minutes: true },
+        { id: 'riff', label: 'Learn new riff', xp: 75 },
         { id: 'song', label: 'Complete a song', xp: 150 },
       ],
     },
@@ -52,8 +53,8 @@ export const CONFIG = {
       name: 'BASS',
       skill: 'Bass',
       actions: [
-        { id: 'practice', label: 'Practice bass', sub: '50 XP an hour', perHour: 50, minutes: true },
-        { id: 'riff', label: 'Learn new bass riff', xp: 75 },
+        { id: 'practice', label: 'Practice bass', sub: '60 XP an hour', perHour: 60, minutes: true },
+        { id: 'riff', label: 'Learn new riff', xp: 75 },
         { id: 'song', label: 'Complete a song', xp: 150 },
       ],
     },
@@ -90,7 +91,8 @@ export const CONFIG = {
 
   // Quests, shown on the home screen and on the screen named by `home`. Two types:
   //   streak: any entry in `regions` counts as a day; complete after `days` days in a row.
-  //   count:  counts entries of `actions` in `region` (from `since`, if set) up to `target`.
+  //   count:  counts entries of `actions` in `region` (from `since`, if set) up to `target`,
+  //           on top of `startCount` already done before the app tracked it.
   // Only the first streak quest drives the streak bonus.
   QUESTS: [
     {
@@ -112,6 +114,8 @@ export const CONFIG = {
       actions: ['recruit'],
       goal: 'Gain 7 students',
       target: 7,
+      startCount: 4,       // students already gained before 7 Nov 2026
+      since: '2026-11-07', // recruits logged from this day add to startCount
       unit: 'Students',
     },
   ],

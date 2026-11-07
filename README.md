@@ -25,11 +25,12 @@ Open http://localhost:8080/tests/ with the server running, or use the terminal (
 - `js/storage.js`: the only code that touches localStorage.
 - `js/app.js`: screens and events.
 - `sw.js`: offline cache. If you add a file the app needs, add it to `FILES` here too.
-- `tools/make_icons.py`: redraws the icons from `js/sprite.js`.
+- `tools/draw_portrait.py`: draws YANCHI's portrait and writes `js/sprite.js`. Edit this, not `sprite.js`.
+- `tools/make_icons.py`: redraws the icons from `js/sprite.js`. Run it after the portrait changes.
 
 ## Version
 
-Current: 1.01. `VERSION` in `js/config.js` shows at the bottom of Settings; `CACHE` in `sw.js` carries it too.
+Current: 1.02. `VERSION` in `js/config.js` shows at the bottom of Settings; `CACHE` in `sw.js` carries it too.
 
 ## Updating
 

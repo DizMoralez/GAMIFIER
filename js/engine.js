@@ -100,7 +100,8 @@ export function questWeek(days, today, length) {
 export function questCount(quest, log) {
   const [y, m, d] = (quest.since || '').split('-').map(Number);
   const since = quest.since ? new Date(y, m - 1, d).getTime() : -Infinity;
-  return log.filter(e => e.region === quest.region && quest.actions.includes(e.action) && e.ts >= since).length;
+  const logged = log.filter(e => e.region === quest.region && quest.actions.includes(e.action) && e.ts >= since).length;
+  return (quest.startCount || 0) + logged;
 }
 
 // One shape for every quest type, for the UI.
@@ -132,8 +133,10 @@ export function findAction(cfg, regionId, actionId) {
 }
 
 // Flat XP, or for perHour actions XP prorated by the minutes on the entry.
+// A perHour action that also has `xp` pays that to old entries logged without minutes.
 export function entryXp(action, entry) {
   if (!action.perHour) return action.xp;
+  if (!Number.isFinite(entry.minutes) && action.xp) return action.xp;
   return Math.round(action.perHour * Math.max(0, entry.minutes || 0) / 60);
 }
 
