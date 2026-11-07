@@ -9,7 +9,7 @@ ROOT = Path(__file__).resolve().parent.parent
 BACKGROUND = (0x7a, 0x7a, 0x7a)
 # Pixel scale per icon size. The sprite stays inside the central area that
 # iOS and maskable icon masks never crop.
-SIZES = {180: 5, 192: 5, 512: 13}
+SIZES = {180: 3, 192: 3, 512: 8}
 
 
 def hex_rgb(value):
@@ -38,7 +38,7 @@ def render(rows, colors, size, scale):
 def main():
     source = (ROOT / 'js' / 'sprite.js').read_text()
     rows = re.findall(r"^  '([.a-zA-Z]+)',$", source, re.M)
-    colors = dict(re.findall(r"^  (\w): '#([0-9a-f]{6})',$", source, re.M))
+    colors = dict(re.findall(r"^  (\w): '#([0-9a-f]{6})',", source, re.M))
     assert rows and len({len(r) for r in rows}) == 1, 'sprite rows must be the same length'
     (ROOT / 'icons').mkdir(exist_ok=True)
     for size, scale in SIZES.items():

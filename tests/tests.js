@@ -2,7 +2,7 @@
 import { CONFIG } from '../js/config.js';
 import {
   levelCost, levelFromXp, xpToReach, dayNumber, questDays, currentStreak, longestStreak,
-  questWeek, scoreLog, regionStats, techniqueTaken, rewardStates, backupStatus,
+  questWeek, scoreLog, regionStats, techniqueTaken, rewardStates, backupStatus, questProgress,
 } from '../js/engine.js';
 import { createStore, parseBackup, toBackupJson } from '../js/storage.js';
 
@@ -212,6 +212,32 @@ test('week: stays 7/7 next morning, rolls to 1/7 on the next run', () => {
 test('week: a missed day resets progress', () => {
   eq(questWeek(daysOf(runsOn(0, 1, 2)), dayOf(4), 7).done, 0);
   eq(questWeek(daysOf(runsOn(0, 1, 2, 5)), dayOf(5), 7).done, 1);
+});
+
+// ----- count quest: Back to Class -----
+
+const backToClass = CONFIG.QUESTS.find(q => q.id === 'backToClass');
+const recruits = n => Array.from({ length: n }, (_, i) => entry('fortune', 'recruit', at(i)));
+
+test('class: counts recruits only, 7 completes it, capped at 7', () => {
+  const other = [entry('fortune', 'lesson', at(0)), entry('fortune', 'trial', at(0)), entry('guitar', 'song', at(0))];
+  eq(questProgress(backToClass, [...recruits(6), ...other], CONFIG, at(9)), { done: 6, target: 7, complete: false });
+  eq(questProgress(backToClass, recruits(7), CONFIG, at(9)).complete, true);
+  eq(questProgress(backToClass, recruits(9), CONFIG, at(9)).done, 7);
+});
+
+test('class: `since` ignores earlier recruits; works as a reward unlock', () => {
+  const q = { ...backToClass, since: '2026-11-03' };
+  eq(questProgress(q, recruits(7), CONFIG, at(9)).done, 5);
+  const cfg = { ...CONFIG, REWARDS: [{ id: 'r', unlock: { type: 'quest', quest: 'backToClass' } }] };
+  eq(rewardStates(recruits(6), {}, cfg)[0].state, 'locked');
+  eq(rewardStates(recruits(7), {}, cfg)[0].state, 'unlocked');
+});
+
+test('streak quest progress matches the week and streak', () => {
+  const q = CONFIG.QUESTS.find(x => x.type === 'streak');
+  const p = questProgress(q, runsOn(0, 1, 2), CONFIG, at(2));
+  eq([p.done, p.target, p.streak, p.complete, p.cleared], [3, 7, 3, false, false]);
 });
 
 // ----- techniques -----

@@ -1,7 +1,6 @@
 import { CONFIG } from './config.js';
 import {
-  backupStatus, entryXp, findAction, gameDay, questDays, currentStreak, questWeek, regionStats, rewardStates,
-  scoreLog, techniqueTaken,
+  backupStatus, findAction, questProgress, regionStats, rewardStates, scoreLog, techniqueTaken,
 } from './engine.js';
 import { createStore, parseBackup, toBackupJson } from './storage.js';
 import { spriteSvg } from './sprite.js';
@@ -11,7 +10,6 @@ let data = store.load();
 let cursor = null; // data-key of the item the arrow rests on
 let lastLogAt = -Infinity;
 let dialogActions = {};
-let openGroup = null; // which Mastery folder is open
 
 const $ = selector => document.querySelector(selector);
 const esc = value => String(value).replace(/[&<>"']/g, c => (
@@ -20,6 +18,8 @@ const esc = value => String(value).replace(/[&<>"']/g, c => (
 const fmt = n => n.toLocaleString('en-US');
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
 const ARROW = '<span class="arrow"></span>';
+// Pixelify's digits misread (5 looks like S), so numbers inside prose use the title font.
+const escDigits = value => esc(value).replace(/\d+/g, '<span class="digits">$&</span>');
 
 // ----- shared pieces -----
 
@@ -70,59 +70,106 @@ function backupNudge() {
   })}</section>`;
 }
 
-const skillIds = id => CONFIG.TREES[id].skills.filter(k => !CONFIG.REGIONS[k].locked);
+const openSkills = id => CONFIG.GROUPS[id].skills.filter(k => !CONFIG.REGIONS[k].locked);
 
-// A tree card has no level or bar: just its skills' levels.
-function treeCardInner(id, stats) {
-  const tree = CONFIG.TREES[id];
-  const open = skillIds(id);
-  const today = open.reduce((n, k) => n + stats[k].today, 0);
-  return `<span class="card-band">
-      <span class="card-name">${esc(tree.name)}</span>
-    </span>
-    <span class="card-body" style="display:block">
-      <span class="card-skill">${esc(tree.skill)}</span>
-      <span class="card-stats">
-        <span>${open.map(k => `${esc(CONFIG.REGIONS[k].skill)} ${stats[k].level}`).join(' · ')}</span>
-        <span>Today: ${today}</span>
+// A group card has no level of its own: each skill shows its level and bar right away.
+function groupCardInner(id, stats) {
+  const group = CONFIG.GROUPS[id];
+  const skills = openSkills(id);
+  const today = skills.reduce((n, k) => n + stats[k].today, 0);
+  const rows = skills.map(k => {
+    const s = stats[k];
+    return `<span class="skill-row" data-region="${k}">
+      <span class="skill-row-head">
+        <span class="skill-row-name">${esc(CONFIG.REGIONS[k].name)}</span>
+        <span class="skill-row-lv">Lv ${s.level}</span>
       </span>
+      <span class="bar skill-bar"><span class="bar-fill" data-bar="${k}" style="width:${(s.into / s.needed) * 100}%"></span></span>
+      <span class="card-stats"><span>${fmt(s.into)} / ${fmt(s.needed)} XP</span><span>Today: ${s.today}</span></span>
     </span>`;
+  }).join('');
+  return `<span class="card-band">
+      <span class="card-name">${esc(group.name)}</span>
+      <span class="card-level num">Today: ${today}</span>
+    </span>
+    <span class="card-body skill-rows">${rows}</span>`;
+}
+
+// ----- quests -----
+
+const questFor = id => CONFIG.QUESTS.filter(q => q.home === id);
+
+function pips(p, cls = 'pip') {
+  return Array.from({ length: p.target }, (_, i) => (
+    `<span class="${cls}${i < p.done ? ' done' : ''}"></span>`)).join('');
+}
+
+function questOverview() {
+  if (!CONFIG.QUESTS.length) return '';
+  const now = Date.now();
+  const rows = CONFIG.QUESTS.map(q => {
+    const p = questProgress(q, data.log, CONFIG, now);
+    const clear = p.complete || p.cleared;
+    return `<button class="pick quest-row" data-region="${esc(q.home)}" data-key="quest-${esc(q.id)}" data-act="go" data-to="${esc(q.home)}">
+      ${ARROW}
+      <span class="pick-main">
+        <span class="quest-row-head">
+          <span class="pick-label">${esc(q.title)}</span>
+          <span class="quest-count num${clear ? ' clear' : ''}">${clear && p.done === p.target ? 'CLEAR' : `${p.done}/${p.target}`}</span>
+        </span>
+        <span class="pick-sub">${escDigits(q.goal)}${q.type === 'streak' && p.streak ? ` · <span class="digits">${p.streak}</span> day streak` : ''}</span>
+        <span class="pips" aria-hidden="true">${pips(p)}</span>
+      </span>
+    </button>`;
+  }).join('');
+  return `<section class="box menu quests-home">
+    <h2 class="title quests-title">QUESTS</h2>
+    ${rows}
+  </section>`;
+}
+
+function questPanel(q) {
+  const p = questProgress(q, data.log, CONFIG, Date.now());
+  const done = p.complete || p.cleared;
+  let body;
+  if (q.type === 'streak') {
+    const cells = p.week.cells.map(c => (
+      `<span class="day${c.done ? ' done' : ''}${c.today ? ' today' : ''}">${c.letter}</span>`
+    )).join('');
+    body = `<p class="streak">Streak: ${p.streak} ${p.streak === 1 ? 'day' : 'days'}</p>
+    ${CONFIG.STREAK_BONUS_XP > 0 ? `<p class="dim num">Streak bonus: +${CONFIG.STREAK_BONUS_XP} XP a day from day ${CONFIG.STREAK_BONUS_FROM_DAY}</p>` : ''}
+    <div class="week" aria-label="${p.done} of ${p.target} days done">${cells}</div>
+    <p class="dim num">${p.done}/${p.target} days</p>`;
+  } else {
+    const cells = Array.from({ length: p.target }, (_, i) => (
+      `<span class="day${i < p.done ? ' done' : ''}">${i + 1}</span>`)).join('');
+    body = `<p class="streak">${esc(q.unit || 'Done')}: ${p.done}/${p.target}</p>
+    <div class="week" aria-label="${p.done} of ${p.target} ${esc(q.unit || '')}">${cells}</div>`;
+  }
+  const reward = q.rewardLine || 'Quest clear!';
+  return `<section class="box quest" data-region="${esc(q.home)}">
+    <h2 class="title">QUEST: ${esc(q.title)}</h2>
+    <p class="dim">${escDigits(q.goal)}</p>
+    ${body}
+    ${done ? `<p class="reward-line">${esc(reward)}</p>` : ''}
+  </section>`;
 }
 
 function homeView(_route, stats) {
   const cards = CONFIG.HOME.map(id => `
-    <button class="box pick card" data-region="${id}" data-act="go" data-to="${id}" aria-label="Open ${esc((CONFIG.TREES[id] || CONFIG.REGIONS[id]).name)}">
-      ${CONFIG.TREES[id] ? treeCardInner(id, stats) : regionCardInner(id, stats)}
+    <button class="box pick card" data-region="${id}" data-act="go" data-to="${id}" aria-label="Open ${esc((CONFIG.GROUPS[id] || CONFIG.REGIONS[id]).name)}">
+      ${CONFIG.GROUPS[id] ? groupCardInner(id, stats) : regionCardInner(id, stats)}
     </button>`).join('');
   return `
     <section class="box hero">${spriteSvg()}<h1 class="hero-name">${esc(CONFIG.CHARACTER)}</h1></section>
     ${backupNudge()}
+    ${questOverview()}
     ${cards}
     <nav class="box menu">
       ${pick({ key: 'nav-history', attrs: 'data-act="go" data-to="history"', label: 'History' })}
       ${pick({ key: 'nav-vault', attrs: 'data-act="go" data-to="vault"', label: 'Reward Vault' })}
       ${pick({ key: 'nav-settings', attrs: 'data-act="go" data-to="settings"', label: 'Settings' })}
     </nav>`;
-}
-
-function questPanel() {
-  const q = CONFIG.QUEST;
-  const days = questDays(data.log, CONFIG);
-  const today = gameDay(Date.now(), CONFIG);
-  const streak = currentStreak(days, today).length;
-  const week = questWeek(days, today, q.days);
-  const cells = week.cells.map(c => (
-    `<span class="day${c.done ? ' done' : ''}${c.today ? ' today' : ''}">${c.letter}</span>`
-  )).join('');
-  return `<section class="box quest">
-    <h2 class="title">QUEST: ${esc(q.title)}</h2>
-    <p class="dim">${esc(q.goal)}</p>
-    <p class="streak">Streak: ${streak} ${streak === 1 ? 'day' : 'days'}</p>
-    ${CONFIG.STREAK_BONUS_XP > 0 ? `<p class="dim num">Streak bonus: +${CONFIG.STREAK_BONUS_XP} XP a day from day ${CONFIG.STREAK_BONUS_FROM_DAY}</p>` : ''}
-    <div class="week" aria-label="${week.done} of ${week.length} days done">${cells}</div>
-    <p class="dim num">${week.done}/${week.length} days</p>
-    ${week.complete ? `<p class="reward-line">${esc(q.rewardLine)}</p>` : ''}
-  </section>`;
 }
 
 const xpText = a => (a.perHour ? `+${a.perHour}/hr` : `+${a.xp}`);
@@ -134,38 +181,26 @@ const actionPick = (id, a) => pick({
   right: `<span class="pick-xp">${xpText(a)}</span>`,
 });
 
-// One skill in the tree: a folder with its own level and XP bar.
-function skillView(id, stats) {
-  const region = CONFIG.REGIONS[id];
-  if (region.locked) {
-    return `<div class="folder locked"><button class="pick fogged" disabled>
-      <span class="pick-main"><span class="pick-label">${esc(region.skill)}</span></span>
-      <span class="fog-tag">LOCKED</span></button></div>`;
-  }
-  const s = stats[id];
-  const open = openGroup === id;
-  return `<div class="folder${open ? ' open' : ''}" data-region="${id}">
-    <button class="pick folder-head" data-key="group-${id}" data-act="toggle" data-group="${id}" aria-expanded="${open}">
-      ${ARROW}
-      <span class="pick-main">
-        <span class="pick-label">${esc(region.skill)}</span>
-        <span class="bar skill-bar"><span class="bar-fill" data-bar="${id}" style="width:${(s.into / s.needed) * 100}%"></span></span>
-        <span class="pick-sub skill-xp">${fmt(s.into)} / ${fmt(s.needed)} XP</span>
-      </span>
-      <span class="skill-lv">Lv ${s.level}</span>
-      <span class="chev" aria-hidden="true"></span>
-    </button>
-    ${open ? `<div class="folder-body">${region.actions.map(a => actionPick(id, a)).join('')}</div>` : ''}
-  </div>`;
-}
-
-function treeView(id, stats) {
-  const tree = CONFIG.TREES[id];
+// Mastery: every skill is open at once, each with its bar and its actions.
+function groupView(id, stats) {
+  const group = CONFIG.GROUPS[id];
+  const skills = group.skills.map(k => {
+    const region = CONFIG.REGIONS[k];
+    if (region.locked) return '';
+    return `<section class="box card card-static skill-card" data-region="${k}">
+      ${regionCardInner(k, stats)}
+      <span class="card-actions">${region.actions.map(a => actionPick(k, a)).join('')}</span>
+    </section>`;
+  }).join('');
+  const locked = group.skills.filter(k => CONFIG.REGIONS[k].locked);
   return `
     ${backButton()}
-    <section class="box card card-static" data-region="${id}">${treeCardInner(id, stats)}</section>
-    <section class="box menu folders">${tree.skills.map(k => skillView(k, stats)).join('')}</section>
-    ${questPanel()}`;
+    <section class="box group-head" data-region="${id}"><h1 class="title">${esc(group.name)}</h1></section>
+    ${skills}
+    ${locked.length ? `<section class="box fogged locked-line">
+      <span class="pick-label">${locked.map(k => esc(CONFIG.REGIONS[k].skill)).join(' · ')}</span>
+      <span class="fog-tag">LOCKED</span></section>` : ''}
+    ${questFor(id).map(questPanel).join('')}`;
 }
 
 function regionView(id, stats) {
@@ -173,7 +208,8 @@ function regionView(id, stats) {
   return `
     ${backButton()}
     <section class="box card card-static" data-region="${id}">${regionCardInner(id, stats)}</section>
-    <section class="box menu">${region.actions.map(a => actionPick(id, a)).join('')}</section>`;
+    <section class="box menu">${region.actions.map(a => actionPick(id, a)).join('')}</section>
+    ${questFor(id).map(questPanel).join('')}`;
 }
 
 function formatWhen(ts) {
@@ -239,7 +275,8 @@ function settingsView() {
       <p class="dim num">Last backup: ${lastBackup}</p>
       <button class="action" data-act="export">${ARROW}EXPORT BACKUP</button>
       <button class="action" data-act="import">${ARROW}IMPORT BACKUP</button>
-    </section>`;
+    </section>
+    <p class="version num">GAMIFIER v${esc(CONFIG.VERSION)}</p>`;
 }
 
 // ----- render -----
@@ -253,7 +290,7 @@ function render() {
   const stats = regionStats(data.log, CONFIG, Date.now());
   const route = currentRoute();
   const views = { home: homeView, history: historyView, vault: vaultView, settings: settingsView };
-  const view = views[route] || (CONFIG.TREES[route] ? treeView : regionView);
+  const view = views[route] || (CONFIG.GROUPS[route] ? groupView : regionView);
   $('#view').innerHTML = timerBar() + view(route, stats);
   tickTimer();
   if (cursor) document.querySelector(`[data-key="${CSS.escape(cursor)}"]`)?.classList.add('is-cursor');
@@ -636,10 +673,6 @@ const actions = {
     cursor = null;
     location.hash = el.dataset.to === 'home' ? '' : el.dataset.to;
     window.scrollTo(0, 0);
-  },
-  toggle(el) {
-    openGroup = openGroup === el.dataset.group ? null : el.dataset.group;
-    render();
   },
   log(el) {
     const regionId = el.dataset.regionId;

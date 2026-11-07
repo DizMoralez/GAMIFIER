@@ -1,6 +1,6 @@
 # GAMIFIER v1
 
-Phone-first PWA: a real-life RPG habit logger with three regions: Fortune (The School), Spirit (meditation) and Mastery (guitar). Plain HTML, CSS and JS with no build step and no backend. Data stays on the device.
+Phone-first PWA: a real-life RPG habit logger with three regions: Fortune (School), Spirit (meditation) and Mastery (guitar and bass). Quests show on the home screen. Plain HTML, CSS and JS with no build step and no backend. Data stays on the device.
 
 ## Run locally
 
@@ -20,12 +20,16 @@ Open http://localhost:8080/tests/ with the server running, or use the terminal (
 
 ## Files
 
-- `js/config.js`: XP, levels, streak bonus, quest and rewards. This is the file to edit.
+- `js/config.js`: XP, levels, streak bonus, quests and rewards. This is the file to edit.
 - `js/engine.js`: pure game rules. Everything is derived from the log.
 - `js/storage.js`: the only code that touches localStorage.
 - `js/app.js`: screens and events.
 - `sw.js`: offline cache. If you add a file the app needs, add it to `FILES` here too.
 - `tools/make_icons.py`: redraws the icons from `js/sprite.js`.
+
+## Version
+
+Current: 1.01. `VERSION` in `js/config.js` shows at the bottom of Settings; `CACHE` in `sw.js` carries it too.
 
 ## Updating
 

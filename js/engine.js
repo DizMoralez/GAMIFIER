@@ -48,10 +48,14 @@ const weekdayLetter = day => WEEKDAYS[new Date(day * DAY_MS).getUTCDay()];
 
 // ----- streak and quest -----
 
+// The streak quest drives quest days and the streak bonus.
+export const streakQuest = cfg => cfg.QUESTS.find(q => q.type === 'streak');
+const inStreak = (cfg, region) => !!streakQuest(cfg)?.regions.includes(region);
+
 export function questDays(log, cfg) {
   const days = new Set();
   for (const e of log) {
-    if (cfg.QUEST.regions.includes(e.region)) days.add(gameDay(e.ts, cfg));
+    if (inStreak(cfg, e.region)) days.add(gameDay(e.ts, cfg));
   }
   return days;
 }
@@ -91,6 +95,35 @@ export function questWeek(days, today, length) {
   return { cells, done, length, complete: done === length };
 }
 
+// Entries a count quest counts: its actions in its region, from `since` if set.
+// `since` is 'YYYY-MM-DD', counted from local midnight that day.
+export function questCount(quest, log) {
+  const [y, m, d] = (quest.since || '').split('-').map(Number);
+  const since = quest.since ? new Date(y, m - 1, d).getTime() : -Infinity;
+  return log.filter(e => e.region === quest.region && quest.actions.includes(e.action) && e.ts >= since).length;
+}
+
+// One shape for every quest type, for the UI.
+//   streak: done/target is this quest week; complete once any run reached `days`.
+//   count:  done is capped at target.
+export function questProgress(quest, log, cfg, now) {
+  if (quest.type === 'count') {
+    const count = questCount(quest, log);
+    return { done: Math.min(count, quest.target), target: quest.target, complete: count >= quest.target };
+  }
+  const days = questDays(log, cfg);
+  const today = gameDay(now, cfg);
+  const week = questWeek(days, today, quest.days);
+  return {
+    done: week.done,
+    target: quest.days,
+    complete: week.complete,
+    cleared: longestStreak(days) >= quest.days,
+    streak: currentStreak(days, today).length,
+    week,
+  };
+}
+
 // ----- XP -----
 
 export function findAction(cfg, regionId, actionId) {
@@ -112,7 +145,7 @@ export function scoreLog(log, cfg) {
   for (const e of [...log].sort((a, b) => a.ts - b.ts)) {
     const action = findAction(cfg, e.region, e.action);
     let xp = action ? entryXp(action, e) : 0;
-    if (cfg.STREAK_BONUS_XP > 0 && cfg.QUEST.regions.includes(e.region)) {
+    if (cfg.STREAK_BONUS_XP > 0 && inStreak(cfg, e.region)) {
       const day = gameDay(e.ts, cfg);
       if (!bonusPaid.has(day)) {
         bonusPaid.add(day);
@@ -168,8 +201,11 @@ export function backupStatus(data, now, cfg) {
 // ----- rewards -----
 
 function isUnlocked(unlock, log, cfg) {
-  if (unlock.type === 'quest' && unlock.quest === cfg.QUEST.id) {
-    return longestStreak(questDays(log, cfg)) >= cfg.QUEST.days;
+  const quest = unlock.type === 'quest' && cfg.QUESTS.find(q => q.id === unlock.quest);
+  if (quest) {
+    return quest.type === 'count'
+      ? questCount(quest, log) >= quest.target
+      : longestStreak(questDays(log, cfg)) >= quest.days;
   }
   if (unlock.type === 'level') {
     return regionStats(log, cfg, 0)[unlock.region].level >= unlock.level;

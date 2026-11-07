@@ -1,46 +1,72 @@
-// YANCHI, 20x25: curly hair, leopard cardigan, black pants, black high-tops.
+// YANCHI, 32x40: curly hair, signature mustache, triangle soul patch,
+// leopard cardigan over a white tee, black pants, black high-tops.
 // tools/make_icons.py reads the rows and palette too, for the app icons.
 export const SPRITE = [
-  '......kk.kk.kk......',
-  '.....khhkhhkhhk.....',
-  '...kkhHhhhHhhHhkk...',
-  '..khhhhHhhhhHhhhhk..',
-  '..khHhhsssssshhHhk..',
-  '.khhHhsssssssshHhhk.',
-  'khHhhsskssssksshhHhk',
-  '.khhHssssssssssHhhk.',
-  'khHhhssssmmsssshhHhk',
-  '.khHhhksssssskhhHhk.',
-  'khHhHkLdttttdLkHhHhk',
-  '.kkhkLLdttttLdLkhkk.',
-  '..kdLLkdLttLdkLLdk..',
-  '..kLLdkLdttLLkdLLk..',
-  '..kLdLkLLttdLkLdLk..',
-  '..kdLLkdLttLdkLLdk..',
-  '..kssskkkkkkkksssk..',
-  '..kkk.kppppppk.kkk..',
-  '......kppppppk......',
-  '......kpPkkPpk......',
-  '......kppkkppk......',
-  '.....kbwbkkbwbk.....',
-  '....kbbbbkkbbbbk....',
-  '....kwwwwkkwwwwk....',
-  '....kkkkkkkkkkkk....',
+  '.......kkjhHHhHHhHHjhhkk........',
+  '......kjhHHHhhHhhHhHHjhhk.......',
+  '.....khHHHhhHjhhHjhHHHHhHk......',
+  '....kjhHvhhHvhhHvhhHvHhjvhk.....',
+  '...kjHHhhhhhhhhhhhhhhhhHHhhk....',
+  '...kHHHjhhHjhhHjhhHjhhHHHHHk....',
+  '..khjHvhhHvhhHvhhHvhhHvhHHvhk...',
+  '..khHHhhhhhhHjhhjhhHhhhhHHhhk...',
+  '..khjjhhHhhhsshHshsshhhhHjhhk...',
+  '..kHHHhHvhsssssssssssshHHHhHk...',
+  '..khHhhhhhsuuussssuuushhHhhhk...',
+  '..khhhHjshssWesssseWsshshhHjk...',
+  '...khHvhSssseessSseessSShHvk....',
+  '....kkkhsssssssSSsssssSskkk.....',
+  '.......kHsssuvuuuuvussSk........',
+  '........kksuussnnssuuSk.........',
+  '.........kussssssssssuk.........',
+  '..........ksssuvuussSk..........',
+  '...........ksssuussSk...........',
+  '............kSSSSSSk............',
+  '........kkkkkSssssskkkkk........',
+  '......kkLLLLLkttttkLLLLLkk......',
+  '.....kLLLLLLltttttTdLLLLLLk.....',
+  '....kLLdlLLLltttttTdLdlLLLLk....',
+  '....kDLLkLdlltttttTdLLLkLLDk....',
+  '....kDLLkLLLltttttTdLLLkdlDk....',
+  '....kdlLkLLLltttttTdLLLkdLDk....',
+  '....kdLLkdlLltttttTddlLkLLDk....',
+  '....kDLLkLLLltttttTddLLkLLdk....',
+  '....kDLLkLLdltttttTdLLLkLLDk....',
+  '....kDdlkLLLltttttTdLLdkLLDk....',
+  '....kDLLkLdlltttttTdLLLkLdlk....',
+  '....kssskppPpppppppppppksssk....',
+  '....kssSkkpPppppppPpppkkssSk....',
+  '.....kkk.kpPpppkkpPpppk.kkk.....',
+  '.........kpPpppkkpPpppk.........',
+  '.........kbbgbbkkbbgbbk.........',
+  '........kbbgbbbkkbbbgbbk........',
+  '.......kwwwwwwwkkwwwwwwwk.......',
+  '........kkkkkkk..kkkkkkk........',
 ];
 
 export const PALETTE = {
-  k: '#262626',
-  h: '#3f2a1c',
-  H: '#6b4a32',
-  s: '#f2c79b',
-  m: '#c98f68',
-  L: '#d9a04e',
-  d: '#3a2617',
-  t: '#f4f4f0',
-  p: '#161616',
-  P: '#3d3d3d',
-  b: '#1c1c1c',
-  w: '#f4f4f0',
+  k: '#1d1b20', // outline
+  h: '#33221a', // hair
+  H: '#56392a', // hair light
+  j: '#7e5a40', // hair shine
+  s: '#f1c69e', // skin
+  S: '#d6a07a', // skin shade
+  e: '#1d1b20', // eyes
+  W: '#ffffff', // eye catchlight
+  u: '#24170f', // mustache, brows, chin triangle
+  v: '#4a3020', // hair/mustache sheen
+  n: '#a8604c', // mouth
+  L: '#d99a45', // leopard
+  l: '#f0c27a', // leopard light
+  d: '#3a2414', // leopard spots
+  D: '#b97c32', // leopard shade
+  t: '#f6f5f0', // tee
+  T: '#d8d6cf', // tee shade
+  p: '#17171a', // pants
+  P: '#34343c', // pants light
+  b: '#1b1b1f', // high-tops
+  g: '#55555e', // laces
+  w: '#f4f3ee', // soles
 };
 
 export function spriteSvg() {

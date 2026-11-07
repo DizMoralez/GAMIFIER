@@ -1,6 +1,7 @@
 // Everything tweakable lives here. XP is derived from the log using these
 // values, so changing an XP number also re-scores past entries.
 export const CONFIG = {
+  VERSION: '1.01',
   CHARACTER: 'YANCHI',
 
   // Hour a new game day starts. Until then, sessions count for the previous day.
@@ -13,7 +14,7 @@ export const CONFIG = {
   REGIONS: {
     fortune: {
       name: 'FORTUNE',
-      skill: 'The School',
+      skill: 'School',
       startXp: 2840, // banked before v1, carried over from v0.2
       actions: [
         { id: 'recruit', label: 'Recruit new Scholar', xp: 500 },
@@ -34,7 +35,7 @@ export const CONFIG = {
         { id: 'book_new', label: 'Book exercise: new technique', xp: 250, note: true, technique: true, fallback: 'book' },
       ],
     },
-    // Mastery is a skill tree (see TREES): it has no level of its own.
+    // Mastery (see GROUPS) has no level of its own.
     // Each skill below is a region with its own XP and level.
     guitar: {
       name: 'GUITAR',
@@ -60,12 +61,13 @@ export const CONFIG = {
     vocals: { name: 'VOCALS', skill: 'Vocals', locked: true, actions: [] },
   },
 
-  // Skill trees: a parent screen with no level, listing skills that each have their own.
-  TREES: {
-    mastery: { name: 'MASTERY', skill: 'Skill tree', skills: ['guitar', 'bass', 'production', 'vocals'] },
+  // Groups: one card and one screen showing several skills, each with its own level.
+  // Locked skills stay hidden until `locked` is removed.
+  GROUPS: {
+    mastery: { name: 'MASTERY', skills: ['guitar', 'bass', 'production', 'vocals'] },
   },
 
-  // Cards on the home screen, in order. A tree id opens its skill tree.
+  // Cards on the home screen, in order. A group id opens that group's screen.
   HOME: ['fortune', 'spirit', 'mastery'],
 
   // XP to go from one level to the next. `below: 5` covers Lv 1 to Lv 5.
@@ -86,18 +88,36 @@ export const CONFIG = {
   STREAK_BONUS_XP: 0,
   STREAK_BONUS_FROM_DAY: 2,
 
-  // Any entry in one of these regions counts as a quest day.
-  QUEST: {
-    id: 'backOnTrack',
-    title: 'Back on Track',
-    regions: ['guitar', 'bass'],
-    goal: 'Invite music into daily',
-    days: 7,
-    rewardLine: 'Reward: Palworld for me and Mariam',
-  },
+  // Quests, shown on the home screen and on the screen named by `home`. Two types:
+  //   streak: any entry in `regions` counts as a day; complete after `days` days in a row.
+  //   count:  counts entries of `actions` in `region` (from `since`, if set) up to `target`.
+  // Only the first streak quest drives the streak bonus.
+  QUESTS: [
+    {
+      id: 'backOnTrack',
+      type: 'streak',
+      home: 'mastery',
+      title: 'Back on Track',
+      regions: ['guitar', 'bass'],
+      goal: 'Invite music into daily',
+      days: 7,
+      rewardLine: 'Reward: Palworld for me and Mariam',
+    },
+    {
+      id: 'backToClass',
+      type: 'count',
+      home: 'fortune',
+      title: 'Back to Class',
+      region: 'fortune',
+      actions: ['recruit'],
+      goal: 'Gain 7 students',
+      target: 7,
+      unit: 'Students',
+    },
+  ],
 
   // Add rewards here. unlock is one of:
-  //   { type: 'quest', quest: 'backOnTrack' }
+  //   { type: 'quest', quest: 'backOnTrack' }   (any quest id from QUESTS)
   //   { type: 'level', region: 'spirit', level: 5 }
   REWARDS: [
     {
