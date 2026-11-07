@@ -1,6 +1,6 @@
 # GAMIFIER v1
 
-Phone-first PWA: a real-life RPG habit logger with three regions: Fortune (School), Spirit (meditation) and Mastery (guitar and bass). Quests show on the home screen. Plain HTML, CSS and JS with no build step and no backend. Data stays on the device.
+Phone-first PWA: a real-life RPG habit logger with three regions: Fortune (School), Spirit (meditation) and Mastery (guitar, bass and vocals). Quests show on the home screen. Plain HTML, CSS and JS with no build step and no backend. Data stays on the device.
 
 ## Run locally
 
@@ -25,12 +25,12 @@ Open http://localhost:8080/tests/ with the server running, or use the terminal (
 - `js/storage.js`: the only code that touches localStorage.
 - `js/app.js`: screens and events.
 - `sw.js`: offline cache. If you add a file the app needs, add it to `FILES` here too.
-- `tools/draw_portrait.py`: draws YANCHI's portrait and writes `js/sprite.js`. Edit this, not `sprite.js`.
+- `tools/draw_portrait.py`: draws YANCHI's 32x32 chibi portrait (the old 96x96 bust is `tools/draw_portrait_anime.py`) and writes `js/sprite.js`. Edit this, not `sprite.js`.
 - `tools/make_icons.py`: redraws the icons from `js/sprite.js`. Run it after the portrait changes.
 
 ## Version
 
-Current: 1.02. `VERSION` in `js/config.js` shows at the bottom of Settings; `CACHE` in `sw.js` carries it too.
+Current: 1.07. `VERSION` in `js/config.js` shows at the bottom of Settings; `CACHE` in `sw.js` carries it too.
 
 ## Updating
 

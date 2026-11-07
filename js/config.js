@@ -1,7 +1,7 @@
 // Everything tweakable lives here. XP is derived from the log using these
 // values, so changing an XP number also re-scores past entries.
 export const CONFIG = {
-  VERSION: '1.02',
+  VERSION: '1.07',
   CHARACTER: 'YANCHI',
 
   // Hour a new game day starts. Until then, sessions count for the previous day.
@@ -45,6 +45,7 @@ export const CONFIG = {
         { id: 'setlist', label: 'Setlist Run', sub: 'BLACK OPIUM and more, 90 XP an hour', perHour: 90, minutes: true, xp: 50 },
         // perHour: XP is prorated by the minutes logged (manual or from the timer).
         { id: 'practice', label: 'Practice guitar', sub: '60 XP an hour', perHour: 60, minutes: true },
+        { id: 'band', label: 'BLACK OPIUM: Band practice', perHour: 150, minutes: true, hidden: true },
         { id: 'riff', label: 'Learn new riff', xp: 75 },
         { id: 'song', label: 'Complete a song', xp: 150 },
       ],
@@ -58,15 +59,47 @@ export const CONFIG = {
         { id: 'song', label: 'Complete a song', xp: 150 },
       ],
     },
-    production: { name: 'PRODUCTION', skill: 'Production', locked: true, actions: [] },
-    vocals: { name: 'VOCALS', skill: 'Vocals', locked: true, actions: [] },
+    vocals: {
+      name: 'VOCALS',
+      skill: 'Vocals',
+      actions: [
+        // boost: logging this first in a game day multiplies the XP of the actions in `on`
+        // for the rest of that day, in this skill only. minMinutes: shorter sessions are refused.
+        { id: 'warmup', label: 'Warm-up', sub: '10 min or more. +20% on practice, setlist and band practice today', xp: 25, timed: true, minMinutes: 10,
+          boost: { multiplier: 1.2, on: ['setlist', 'practice', 'band'] } },
+        // stepper: asks for the minutes with "+" and "-" buttons (from min, in steps). xp: old entries without minutes.
+        { id: 'setlist', label: 'Setlist Run', sub: '90 XP an hour, 15 min steps from 30 min', perHour: 90, minutes: true, xp: 50,
+          stepper: { min: 30, step: 15 } },
+        { id: 'practice', label: 'Practice', sub: '60 XP an hour', perHour: 60, minutes: true },
+        // technique + noun: asks for a name and pays once per name in this skill. info: shown in the dialog.
+        { id: 'song', label: 'Master a song', sub: 'Once per song', xp: 100, technique: true, noun: 'song',
+          info: 'Mastered = you can play it at original tempo 3 times in a row.' },
+        // hidden: not in the skill's list; logged only through a combo (see COMBOS).
+        { id: 'band', label: 'BLACK OPIUM: Band practice', perHour: 150, minutes: true, hidden: true },
+      ],
+    },
+    // Unbuilt ideas (Production, ...) stay out of this file and out of the UI.
+    // They live in the IDEAS LOG in GAMIFIER_master.md until promoted.
   },
 
   // Groups: one card and one screen showing several skills, each with its own level.
   // Locked skills stay hidden until `locked` is removed.
   GROUPS: {
-    mastery: { name: 'MASTERY', skills: ['guitar', 'bass', 'production', 'vocals'] },
+    mastery: { name: 'MASTERY', skills: ['guitar', 'bass', 'vocals'] },
   },
+
+  // Combos: one button on a group screen that logs one entry per skill at once. The entries are
+  // linked, so undo and delete take both. stepper: hours or minutes with "+" and "-" buttons.
+  COMBOS: [
+    {
+      id: 'bandPractice',
+      label: 'BLACK OPIUM: BAND PRACTICE',
+      sub: 'Guitar + Vocals together, 150 XP an hour each',
+      home: 'mastery',
+      stepper: { min: 60, step: 60, unit: 'hours' },
+      writes: [{ region: 'guitar', action: 'band' }, { region: 'vocals', action: 'band' }],
+    },
+  ],
 
   // Cards on the home screen, in order. A group id opens that group's screen.
   HOME: ['fortune', 'spirit', 'mastery'],
@@ -100,7 +133,7 @@ export const CONFIG = {
       type: 'streak',
       home: 'mastery',
       title: 'Back on Track',
-      regions: ['guitar', 'bass'],
+      regions: ['guitar', 'bass', 'vocals'],
       goal: 'Invite music into daily',
       days: 7,
       rewardLine: 'Reward: Palworld for me and Mariam',
@@ -109,14 +142,15 @@ export const CONFIG = {
       id: 'backToClass',
       type: 'count',
       home: 'fortune',
-      title: 'Back to Class',
+      title: 'Class in Session: Part 1',
       region: 'fortune',
       actions: ['recruit'],
-      goal: 'Gain 7 students',
+      goal: 'Reach 7 Scholars',
       target: 7,
-      startCount: 4,       // students already gained before 7 Nov 2026
+      startCount: 4,       // Scholars already gained before 7 Nov 2026
       since: '2026-11-07', // recruits logged from this day add to startCount
-      unit: 'Students',
+      unit: 'Scholars',
+      rewardLine: 'Reward: title "Headmaster"',
     },
   ],
 
@@ -129,6 +163,18 @@ export const CONFIG = {
       title: 'Palworld for Yannis and Mariam',
       requirement: 'Complete the "Back on Track" week',
       unlock: { type: 'quest', quest: 'backOnTrack' },
+    },
+    {
+      id: 'claudePro',
+      title: 'Claude Pro',
+      requirement: 'Reach Fortune Lv 4 (redeem on payday)',
+      unlock: { type: 'level', region: 'fortune', level: 4 },
+    },
+    {
+      id: 'headmaster',
+      title: 'Title: Headmaster',
+      requirement: 'Complete "Class in Session: Part 1" (7 Scholars)',
+      unlock: { type: 'quest', quest: 'backToClass' },
     },
   ],
 };

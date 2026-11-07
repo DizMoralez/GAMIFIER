@@ -144,10 +144,16 @@ export function entryXp(action, entry) {
 export function scoreLog(log, cfg) {
   const days = questDays(log, cfg);
   const bonusPaid = new Set();
+  const warmed = new Set();
   const scores = new Map();
   for (const e of [...log].sort((a, b) => a.ts - b.ts)) {
     const action = findAction(cfg, e.region, e.action);
     let xp = action ? entryXp(action, e) : 0;
+    // Warm-up boost: a skill's boost action, logged earlier the same game day, multiplies later XP.
+    const warmKey = `${e.region}|${gameDay(e.ts, cfg)}`;
+    const boost = (cfg.REGIONS[e.region]?.actions.find(a => a.boost) || {}).boost;
+    if (action && boost && boost.on.includes(action.id) && warmed.has(warmKey)) xp = Math.round(xp * boost.multiplier);
+    if (action && action.boost) warmed.add(warmKey);
     if (cfg.STREAK_BONUS_XP > 0 && inStreak(cfg, e.region)) {
       const day = gameDay(e.ts, cfg);
       if (!bonusPaid.has(day)) {
@@ -180,9 +186,11 @@ export function regionStats(log, cfg, now) {
 export const techniqueKey = name => String(name).trim().replace(/\s+/g, ' ').toLowerCase();
 
 // Only entries that earned the "new technique" XP claim a name, so deleting one frees it.
-export function techniqueTaken(log, cfg, name) {
+// With `region`, only names claimed in that skill count (a song and a meditation technique can share a name).
+export function techniqueTaken(log, cfg, name, region) {
   const key = techniqueKey(name);
   return log.some(e => {
+    if (region && e.region !== region) return false;
     const action = findAction(cfg, e.region, e.action);
     return action && action.technique && techniqueKey(e.technique || '') === key;
   });

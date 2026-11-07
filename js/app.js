@@ -1,6 +1,6 @@
 import { CONFIG } from './config.js';
 import {
-  backupStatus, findAction, questProgress, regionStats, rewardStates, scoreLog, techniqueTaken,
+  backupStatus, findAction, gameDay, questProgress, regionStats, rewardStates, scoreLog, techniqueTaken,
 } from './engine.js';
 import { createStore, parseBackup, toBackupJson } from './storage.js';
 import { spriteSvg } from './sprite.js';
@@ -155,13 +155,24 @@ function questPanel(q) {
   </section>`;
 }
 
+function todayXp() {
+  const scores = scoreLog(data.log, CONFIG);
+  const today = gameDay(Date.now(), CONFIG);
+  return data.log.reduce((sum, e) => (gameDay(e.ts, CONFIG) === today ? sum + (scores.get(e.id) || 0) : sum), 0);
+}
+const warmedToday = () => {
+  const today = gameDay(Date.now(), CONFIG);
+  return data.log.some(e => findAction(CONFIG, e.region, e.action)?.boost && gameDay(e.ts, CONFIG) === today);
+};
+
 function homeView(_route, stats) {
   const cards = CONFIG.HOME.map(id => `
     <button class="box pick card" data-region="${id}" data-act="go" data-to="${id}" aria-label="Open ${esc((CONFIG.GROUPS[id] || CONFIG.REGIONS[id]).name)}">
       ${CONFIG.GROUPS[id] ? groupCardInner(id, stats) : regionCardInner(id, stats)}
     </button>`).join('');
   return `
-    <section class="box hero">${spriteSvg()}<h1 class="hero-name">${esc(CONFIG.CHARACTER)}</h1></section>
+    <section class="box hero">${spriteSvg()}<div class="hero-info"><h1 class="hero-name">${esc(CONFIG.CHARACTER)}</h1>
+      <div class="chips"><span class="tag">${warmedToday() ? 'WARMED +20%' : 'GROUNDED'}</span><span class="tag">TODAY +${fmt(todayXp())}</span></div></div></section>
     ${backupNudge()}
     ${questOverview()}
     ${cards}
@@ -169,7 +180,8 @@ function homeView(_route, stats) {
       ${pick({ key: 'nav-history', attrs: 'data-act="go" data-to="history"', label: 'History' })}
       ${pick({ key: 'nav-vault', attrs: 'data-act="go" data-to="vault"', label: 'Reward Vault' })}
       ${pick({ key: 'nav-settings', attrs: 'data-act="go" data-to="settings"', label: 'Settings' })}
-    </nav>`;
+    </nav>
+    <p class="version num" id="sync-line">GAMIFIER v${esc(CONFIG.VERSION)} · ${syncLabel()}</p>`;
 }
 
 const xpText = a => (a.perHour ? `+${a.perHour}/hr` : `+${a.xp}`);
@@ -182,6 +194,20 @@ const actionPick = (id, a) => pick({
 });
 
 // Mastery: every skill is open at once, each with its bar and its actions.
+const combosFor = id => (CONFIG.COMBOS || []).filter(c => c.home === id);
+const comboRate = c => c.writes.reduce((sum, w) => sum + findAction(CONFIG, w.region, w.action).perHour, 0);
+const comboPicks = id => {
+  const list = combosFor(id);
+  if (!list.length) return '';
+  return `<section class="box menu combos">${list.map(c => pick({
+    key: `combo-${c.id}`,
+    attrs: `data-act="combo" data-id="${esc(c.id)}"`,
+    label: c.label,
+    sub: c.sub,
+    right: `<span class="pick-xp">+${comboRate(c)}/hr</span>`,
+  })).join('')}</section>`;
+};
+
 function groupView(id, stats) {
   const group = CONFIG.GROUPS[id];
   const skills = group.skills.map(k => {
@@ -189,13 +215,14 @@ function groupView(id, stats) {
     if (region.locked) return '';
     return `<section class="box card card-static skill-card" data-region="${k}">
       ${regionCardInner(k, stats)}
-      <span class="card-actions">${region.actions.map(a => actionPick(k, a)).join('')}</span>
+      <span class="card-actions">${region.actions.filter(a => !a.hidden).map(a => actionPick(k, a)).join('')}</span>
     </section>`;
   }).join('');
   const locked = group.skills.filter(k => CONFIG.REGIONS[k].locked);
   return `
     ${backButton()}
     <section class="box group-head" data-region="${id}"><h1 class="title">${esc(group.name)}</h1></section>
+    ${comboPicks(id)}
     ${skills}
     ${locked.length ? `<section class="box fogged locked-line">
       <span class="pick-label">${locked.map(k => esc(CONFIG.REGIONS[k].skill)).join(' · ')}</span>
@@ -208,7 +235,7 @@ function regionView(id, stats) {
   return `
     ${backButton()}
     <section class="box card card-static" data-region="${id}">${regionCardInner(id, stats)}</section>
-    <section class="box menu">${region.actions.map(a => actionPick(id, a)).join('')}</section>
+    <section class="box menu">${region.actions.filter(a => !a.hidden).map(a => actionPick(id, a)).join('')}</section>
     ${questFor(id).map(questPanel).join('')}`;
 }
 
@@ -217,6 +244,9 @@ function formatWhen(ts) {
     weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit',
   });
 }
+
+const cap = s => s.charAt(0).toUpperCase() + s.slice(1);
+const techLabel = e => cap((findAction(CONFIG, e.region, e.action) || {}).noun || 'technique');
 
 const entryLabel = e => {
   const action = findAction(CONFIG, e.region, e.action);
@@ -229,7 +259,7 @@ function historyView() {
     <div class="entry" data-region="${esc(e.region)}">
       <div class="entry-main">
         <div class="entry-label">${esc(entryLabel(e))}</div>
-        ${e.technique ? `<div class="dim">Technique: ${esc(e.technique)}</div>` : ''}
+        ${e.technique ? `<div class="dim">${esc(techLabel(e))}: ${esc(e.technique)}</div>` : ''}
         ${e.note ? `<div class="dim">"${esc(e.note)}"</div>` : ''}
         <div class="dim num">${esc(formatWhen(e.ts))}${e.minutes ? ` · ${e.minutes} min` : ''}</div>
       </div>
@@ -271,7 +301,7 @@ function settingsView() {
       <h2 class="title">BACKUP</h2>
       <p class="dim">iOS can clear app storage. Export now and then, and keep the file in iCloud Drive or Files.</p>
       <p class="dim num">${fmt(data.log.length)} ${data.log.length === 1 ? 'entry' : 'entries'} on this device.</p>
-      <p class="dim num">Cloud sync: ${esc(syncState)}</p>
+      <p class="dim num">Cloud sync: ${syncLabel()}</p>
       <p class="dim num">Last backup: ${lastBackup}</p>
       <button class="action" data-act="export">${ARROW}EXPORT BACKUP</button>
       <button class="action" data-act="import">${ARROW}IMPORT BACKUP</button>
@@ -331,6 +361,13 @@ function showLevelUp(regionId, level) {
 }
 
 // ----- data changes -----
+
+// Removes an entry and, for a combo, the entries logged with it.
+function dropEntry(d, id) {
+  const target = d.log.find(e => e.id === id);
+  d.log = d.log.filter(e => e.id !== id && !(target && target.link && e.link === target.link));
+  return d;
+}
 
 // Applies a change, and undoes it if it could not be saved.
 function commit(change) {
@@ -400,10 +437,12 @@ function openNoteDialog(regionId, action) {
 }
 
 function openTechniqueDialog(regionId, action, name = '', note = '') {
+  const noun = action.noun || 'technique';
   openDialog(`
     <h2 class="title">${esc(action.label)}</h2>
-    <p class="dim num">+${action.xp} XP, once per technique</p>
-    <label>Technique name
+    <p class="dim num">+${action.xp} XP, once per ${noun}</p>
+    ${action.info ? `<p class="dim">${esc(action.info)}</p>` : ''}
+    <label>${cap(noun)} name
       <input id="technique" maxlength="60" autocomplete="off" autofocus value="${esc(name)}"></label>
     <p class="error" id="dialog-error"></p>
     ${noteField(note)}
@@ -414,10 +453,14 @@ function openTechniqueDialog(regionId, action, name = '', note = '') {
     submit() {
       const technique = $('#technique').value.trim().replace(/\s+/g, ' ');
       if (!technique) {
-        $('#dialog-error').textContent = 'Enter a technique name.';
+        $('#dialog-error').textContent = `Enter a ${noun} name.`;
         return;
       }
-      if (techniqueTaken(data.log, CONFIG, technique)) {
+      if (techniqueTaken(data.log, CONFIG, technique, regionId)) {
+        if (!action.fallback) {
+          $('#dialog-error').textContent = `"${technique}" is already logged. Each ${noun} pays once.`;
+          return;
+        }
         openDuplicateDialog(regionId, action, technique, $('#note').value);
         return;
       }
@@ -510,33 +553,71 @@ function startTimer(regionId, action) {
   render();
 }
 
+// Optional start and end times, for sessions logged late (a dead phone, a missed timer).
+// Filled in, they replace the minutes, and the entry is dated at the end time.
+const timeFields = () => `<p class="dim when-hint">Forgot the timer? Set the times instead. The end is when it finished.</p>
+  <div class="when">
+    <label>Start <input id="t-start" type="time"></label>
+    <label>End <input id="t-end" type="time"></label>
+  </div>`;
+
+// null when both are blank, { error } when unusable, otherwise { minutes, ts } (ts = the end time).
+function readTimeRange(min) {
+  const s = $('#t-start').value;
+  const e = $('#t-end').value;
+  if (!s && !e) return null;
+  if (!s || !e) return { error: 'Fill both the start and the end, or neither.' };
+  const now = new Date();
+  const [eh, em] = e.split(':').map(Number);
+  const [sh, sm] = s.split(':').map(Number);
+  const end = new Date(now.getFullYear(), now.getMonth(), now.getDate(), eh, em);
+  if (end.getTime() > now.getTime() + 60000) end.setDate(end.getDate() - 1); // not in the future, so yesterday
+  const start = new Date(end.getFullYear(), end.getMonth(), end.getDate(), sh, sm);
+  if (start.getTime() >= end.getTime()) start.setDate(start.getDate() - 1); // crossed midnight
+  const minutes = Math.round((end.getTime() - start.getTime()) / 60000);
+  if (minutes < min) return { error: `That is under the minimum of ${min} min.` };
+  if (minutes > 720) return { error: 'That is over 12 hours. Check the times.' };
+  return { minutes, ts: Math.min(end.getTime(), Date.now()) };
+}
+
 function openTimedDialog(regionId, action) {
   if (timer) {
     toast('A timer is already running.');
     return;
   }
   const perHour = !!action.perHour;
+  const min = action.minMinutes || 1;
+  const askMinutes = perHour || !!action.minMinutes;
   openDialog(`
     <h2 class="title">${esc(action.label)}</h2>
-    <p class="dim num">${perHour ? `${action.perHour} XP an hour` : `+${action.xp} XP`}</p>
+    <p class="dim num">${perHour ? `${action.perHour} XP an hour` : `+${action.xp} XP${action.minMinutes ? `, ${action.minMinutes} min or more` : ''}`}</p>
     <div class="stack">
       <button type="button" class="action" data-dialog="start">${ARROW}START TIMER</button>
     </div>
-    ${perHour ? `<label>Or enter the minutes
-      <input id="minutes" type="number" inputmode="numeric" min="1" max="720" autocomplete="off"></label>
-      <p class="error" id="dialog-error"></p>` : ''}
+    ${askMinutes ? `<label>Or enter the minutes
+      <input id="minutes" type="number" inputmode="numeric" min="${min}" max="720" autocomplete="off"></label>` : ''}
+    ${timeFields()}
+    <p class="error" id="dialog-error"></p>
     ${noteField('')}
     <div class="stack">
-      <button type="submit" class="action" data-dialog="submit">${ARROW}${perHour ? 'LOG MINUTES' : 'LOG WITHOUT TIMER'}</button>
+      <button type="submit" class="action" data-dialog="submit">${ARROW}${askMinutes ? 'LOG MINUTES' : 'LOG WITHOUT TIMER'}</button>
       ${CANCEL}
     </div>`, {
     start: () => startTimer(regionId, action),
     submit() {
       const extra = noteValue();
-      if (perHour) {
+      const range = readTimeRange(min);
+      if (range && range.error) {
+        $('#dialog-error').textContent = range.error;
+        return;
+      }
+      if (range) {
+        extra.minutes = range.minutes;
+        extra.ts = range.ts;
+      } else if (askMinutes) {
         const minutes = Math.round(Number($('#minutes').value));
-        if (!(minutes >= 1)) {
-          $('#dialog-error').textContent = 'Enter the minutes, or start the timer.';
+        if (!(minutes >= min)) {
+          $('#dialog-error').textContent = min > 1 ? `Needs ${min} minutes or more, or start the timer.` : 'Enter the minutes, or start the timer.';
           return;
         }
         extra.minutes = minutes;
@@ -548,6 +629,98 @@ function openTimedDialog(regionId, action) {
   });
 }
 
+// ----- stepper dialogs (minutes or hours with + and -) and combos -----
+
+// XP these entries would earn right now, warm-up boost included.
+function previewXp(parts, minutes) {
+  const now = Date.now();
+  const temp = parts.map(p => ({ id: `preview-${p.region}`, region: p.region, action: p.action, ts: now, minutes }));
+  const scores = scoreLog([...data.log, ...temp], CONFIG);
+  return temp.reduce((sum, t) => sum + (scores.get(t.id) || 0), 0);
+}
+
+function openStepperDialog({ title, sub, stepper, preview, onLog }) {
+  const max = 720;
+  let minutes = stepper.min;
+  const show = m => (stepper.unit === 'hours' ? `${m / 60} h` : `${m} min`);
+  const refresh = () => {
+    const range = readTimeRange(stepper.min);
+    const timed = range && !range.error;
+    $('#step-value').textContent = timed ? `${range.minutes} min` : show(minutes);
+    $('#step-xp').textContent = `+${preview(timed ? range.minutes : minutes)} XP`;
+  };
+  openDialog(`
+    <h2 class="title">${esc(title)}</h2>
+    <p class="dim">${esc(sub)}</p>
+    <div class="stepper">
+      <button type="button" class="action step" data-dialog="minus" aria-label="Less">-</button>
+      <span class="stepper-value num" id="step-value"></span>
+      <button type="button" class="action step" data-dialog="plus" aria-label="More">+</button>
+    </div>
+    <p class="dim num stepper-xp" id="step-xp"></p>
+    ${timeFields()}
+    <p class="error" id="dialog-error"></p>
+    ${noteField('')}
+    <div class="stack">
+      <button type="submit" class="action" data-dialog="submit">${ARROW}LOG</button>
+      ${CANCEL}
+    </div>`, {
+    minus() { minutes = Math.max(stepper.min, minutes - stepper.step); refresh(); },
+    plus() { minutes = Math.min(max, minutes + stepper.step); refresh(); },
+    submit() {
+      const extra = noteValue();
+      const range = readTimeRange(stepper.min);
+      if (range && range.error) {
+        $('#dialog-error').textContent = range.error;
+        return;
+      }
+      closeDialog();
+      if (range) onLog(range.minutes, { ...extra, ts: range.ts });
+      else onLog(minutes, extra);
+    },
+    cancel: closeDialog,
+  });
+  for (const id of ['#t-start', '#t-end']) $(id).addEventListener('input', refresh);
+  refresh();
+}
+
+function openActionStepper(regionId, action) {
+  openStepperDialog({
+    title: action.label,
+    sub: `${action.perHour} XP an hour`,
+    stepper: action.stepper,
+    preview: m => previewXp([{ region: regionId, action: action.id }], m),
+    onLog: (minutes, extra) => logEntry(regionId, action.id, { minutes, ...extra }),
+  });
+}
+
+function openComboDialog(combo) {
+  openStepperDialog({
+    title: combo.label,
+    sub: combo.sub,
+    stepper: combo.stepper,
+    preview: m => previewXp(combo.writes, m),
+    onLog: (minutes, extra) => logCombo(combo, minutes, extra),
+  });
+}
+
+// One entry per skill, sharing a `link` so undo and delete take them together.
+function logCombo(combo, minutes, extra) {
+  const ts = Date.now();
+  const link = uid();
+  const regions = combo.writes.map(w => w.region);
+  const before = regionStats(data.log, CONFIG, ts);
+  const entries = combo.writes.map(w => ({ id: uid(), region: w.region, action: w.action, ts, minutes, link, ...extra }));
+  if (!commit(d => { d.log.push(...entries); return d; })) return;
+  const after = render();
+  const scores = scoreLog(data.log, CONFIG);
+  const earned = entries.reduce((sum, e) => sum + scores.get(e.id), 0);
+  toast(`+${earned} XP: ${combo.label}`, entries[0].id);
+  const up = regions.find(r => after[r].level > before[r].level);
+  if (up) showLevelUp(up, after[up].level);
+  else regions.forEach(r => animateBar(r, (before[r].into / before[r].needed) * 100));
+}
+
 // ----- cloud sync -----
 
 // When the page runs as a Claude artifact it has a shared database, so the phone
@@ -556,31 +729,94 @@ function openTimedDialog(regionId, action) {
 // each entry is one document in `log`, claimed rewards and backup time are in
 // `meta/state`, and a running timer is in `meta/timer`.
 let cloud = null;
-let syncState = 'local only';
+let syncState = 'loading';   // loading | on | device | waiting
 let writeQueue = Promise.resolve();
 
-function cloudWrite(job) {
-  if (!cloud) return;
+// Changes made while the cloud is out of reach wait here (in localStorage, so they survive
+// a closed app) and go up on the next connect or app resume. { set: {id: entry}, del: [id] }
+const QUEUE_KEY = 'gamifier.v1.pending';
+function readQueue() {
+  try { return JSON.parse(localStorage.getItem(QUEUE_KEY)) || { set: {}, del: [] }; } catch (err) { return { set: {}, del: [] }; }
+}
+function writeQueueStore(q) {
+  try { localStorage.setItem(QUEUE_KEY, JSON.stringify(q)); } catch (err) { /* memory only */ }
+}
+let pending = readQueue();
+const pendingCount = () => Object.keys(pending.set).length + pending.del.length;
+function enqueue(kind, e) {
+  if (kind === 'set') { pending.set[e.id] = e; pending.del = pending.del.filter(id => id !== e.id); }
+  else { delete pending.set[e]; if (!pending.del.includes(e)) pending.del.push(e); }
+  writeQueueStore(pending);
+  syncState = 'waiting';
+  updateSyncLine();
+}
+
+function syncLabel() {
+  if (syncState === 'loading') return 'LOADING';
+  if (pendingCount()) return `${pendingCount()} WAITING TO SYNC`;
+  return syncState === 'on' ? 'SYNCED' : 'THIS DEVICE ONLY';
+}
+function updateSyncLine() {
+  const el = document.getElementById('sync-line');
+  if (el) el.textContent = `GAMIFIER v${CONFIG.VERSION} · ${syncLabel()}`;
+}
+
+function cloudWrite(job, onFail) {
   writeQueue = writeQueue.then(() => job(cloud)).catch(() => {
-    syncState = 'last change did not sync';
-    toast('Could not sync that change.');
+    onFail();
+    toast('Saved on this device. It syncs when the connection is back.');
   });
 }
 
 function syncOut(before, after) {
-  if (!cloud) return;
   const had = new Set(before.log.map(e => e.id));
   const has = new Set(after.log.map(e => e.id));
-  for (const e of after.log) if (!had.has(e.id)) cloudWrite(c => c.doc(`log/${e.id}`).set(e));
-  for (const e of before.log) if (!has.has(e.id)) cloudWrite(c => c.doc(`log/${e.id}`).delete());
-  if (JSON.stringify(before.claimed) !== JSON.stringify(after.claimed) || before.lastBackupAt !== after.lastBackupAt) {
-    cloudWrite(c => c.doc('meta/state').set({ seeded: true, claimed: after.claimed, lastBackupAt: after.lastBackupAt || null }));
+  for (const e of after.log) {
+    if (had.has(e.id)) continue;
+    if (cloud) cloudWrite(c => c.doc(`log/${e.id}`).set(e), () => enqueue('set', e));
+    else enqueue('set', e);
+  }
+  for (const e of before.log) {
+    if (has.has(e.id)) continue;
+    if (cloud) cloudWrite(c => c.doc(`log/${e.id}`).delete(), () => enqueue('del', e.id));
+    else enqueue('del', e.id);
+  }
+  if (cloud && (JSON.stringify(before.claimed) !== JSON.stringify(after.claimed) || before.lastBackupAt !== after.lastBackupAt)) {
+    cloudWrite(c => c.doc('meta/state').set({ seeded: true, claimed: after.claimed, lastBackupAt: after.lastBackupAt || null }), () => {});
   }
 }
 
+// Sends everything waiting in the queue. Throws if the cloud refuses, keeping the rest queued.
+async function flushQueue(db) {
+  for (const id of Object.keys(pending.set)) {
+    await db.doc(`log/${id}`).set(pending.set[id]);
+    delete pending.set[id];
+    writeQueueStore(pending);
+  }
+  while (pending.del.length) {
+    await db.doc(`log/${pending.del[0]}`).delete();
+    pending.del.shift();
+    writeQueueStore(pending);
+  }
+}
+
+// Cloud copy wins, plus anything still queued on this device.
+function adoptCloudLog(docs) {
+  const log = docs.filter(e => !pending.del.includes(e.id));
+  const ids = new Set(log.map(e => e.id));
+  for (const e of Object.values(pending.set)) if (!ids.has(e.id)) log.push(e);
+  data = { ...data, log };
+  store.save(data);
+}
+
+let subscribed = false;
 async function startSync() {
-  const db = await window.claude?.use?.('db');
-  if (!db) return;
+  const db = cloud || await window.claude?.use?.('db');
+  if (!db) {
+    syncState = 'device';
+    render();
+    return;
+  }
   try {
     // First run on the cloud: upload what this device already has, once.
     const meta = await db.doc('meta/state').get();
@@ -588,31 +824,48 @@ async function startSync() {
       for (const e of data.log) await db.doc(`log/${e.id}`).set(e);
       await db.doc('meta/state').set({ seeded: true, claimed: data.claimed, lastBackupAt: data.lastBackupAt || null });
     }
+    await flushQueue(db);
     cloud = db;
     syncState = 'on';
-    db.collection('log').onSnapshot(snap => {
-      if (snap.metadata.fromCache && snap.empty) return;
-      data = { ...data, log: snap.docs.map(d => d.data()) };
-      store.save(data);
-      render();
-    }, () => { syncState = 'lost'; });
-    db.doc('meta/state').onSnapshot(snap => {
-      const m = snap.data();
-      if (!m) return;
-      data = { ...data, claimed: m.claimed || {} };
-      if (Number.isFinite(m.lastBackupAt)) data.lastBackupAt = m.lastBackupAt; else delete data.lastBackupAt;
-      store.save(data);
-      render();
-    });
-    db.doc('meta/timer').onSnapshot(snap => {
-      keepTimer(snap.data()?.timer || null);
-      render();
-    });
+    if (!subscribed) {
+      subscribed = true;
+      db.collection('log').onSnapshot(snap => {
+        if (snap.metadata?.fromCache && snap.empty) return;
+        adoptCloudLog(snap.docs.map(d => d.data()));
+        render();
+      }, () => { syncState = 'device'; subscribed = false; updateSyncLine(); });
+      db.doc('meta/state').onSnapshot(snap => {
+        const m = snap.data();
+        if (!m) return;
+        data = { ...data, claimed: m.claimed || {} };
+        if (Number.isFinite(m.lastBackupAt)) data.lastBackupAt = m.lastBackupAt; else delete data.lastBackupAt;
+        store.save(data);
+        render();
+      });
+      db.doc('meta/timer').onSnapshot(snap => {
+        keepTimer(snap.data()?.timer || null);
+        render();
+      });
+    }
   } catch (err) {
-    cloud = null;
-    syncState = 'unavailable';
+    cloud = cloud || null;
+    syncState = 'device';
   }
   render();
+}
+
+// Coming back to the app: send what waited, then pull the cloud log in case a listener slept.
+async function resync() {
+  if (!cloud) return startSync();
+  try {
+    await flushQueue(cloud);
+    const snap = await cloud.collection('log').get();
+    adoptCloudLog(snap.docs.map(d => d.data()));
+    syncState = 'on';
+  } catch (err) {
+    syncState = 'device';
+  }
+  if (!$('#modal').open) render(); else updateSyncLine();
 }
 
 // ----- backup -----
@@ -677,7 +930,9 @@ const actions = {
   log(el) {
     const regionId = el.dataset.regionId;
     const action = findAction(CONFIG, regionId, el.dataset.action);
-    if (action.minutes || action.timed) {
+    if (action.stepper) {
+      openActionStepper(regionId, action);
+    } else if (action.minutes || action.timed) {
       openTimedDialog(regionId, action);
     } else if (action.technique) {
       openTechniqueDialog(regionId, action);
@@ -695,9 +950,10 @@ const actions = {
     const { region, action } = timer;
     const minutes = Math.round((Date.now() - timer.start) / 60000);
     saveTimer(null);
-    if (minutes < 1) {
+    const min = (findAction(CONFIG, region, action) || {}).minMinutes || 1;
+    if (minutes < min) {
       render();
-      toast('Under a minute, not logged.');
+      toast(min > 1 ? `Needs ${min} min or more, not logged.` : 'Under a minute, not logged.');
       return;
     }
     logEntry(region, action, { minutes });
@@ -709,7 +965,7 @@ const actions = {
     });
   },
   undo(el) {
-    if (commit(d => { d.log = d.log.filter(e => e.id !== el.dataset.id); return d; })) {
+    if (commit(d => dropEntry(d, el.dataset.id))) {
       $('#levelup').hidden = true;
       render();
       toast('Undone.');
@@ -718,8 +974,8 @@ const actions = {
   delete(el) {
     const entry = data.log.find(e => e.id === el.dataset.id);
     if (!entry) return;
-    openConfirm('Delete entry?', `${entryLabel(entry)}, ${formatWhen(entry.ts)}. XP will be recalculated.`, 'YES, DELETE', () => {
-      if (commit(d => { d.log = d.log.filter(e => e.id !== entry.id); return d; })) {
+    openConfirm('Delete entry?', `${entryLabel(entry)}, ${formatWhen(entry.ts)}. XP will be recalculated.${entry.link ? ' The matching guitar/vocals entry goes too.' : ''}`, 'YES, DELETE', () => {
+      if (commit(d => dropEntry(d, entry.id))) {
         render();
         toast('Entry deleted.');
       }
@@ -730,6 +986,9 @@ const actions = {
     openConfirm('Claim reward?', reward.title, 'YES, CLAIMED', () => {
       if (commit(d => { d.claimed[reward.id] = Date.now(); return d; })) render();
     });
+  },
+  combo(el) {
+    openComboDialog(CONFIG.COMBOS.find(c => c.id === el.dataset.id));
   },
   export: exportBackup,
   import() {
@@ -770,7 +1029,9 @@ $('#import-file').addEventListener('change', event => {
 window.addEventListener('hashchange', render);
 // Redraw when the app comes back, so "today" is right after midnight.
 document.addEventListener('visibilitychange', () => {
-  if (!document.hidden && !$('#modal').open) render();
+  if (document.hidden) return;
+  if (!$('#modal').open) render();
+  resync();
 });
 // Makes :active styles work on iOS.
 document.addEventListener('touchstart', () => {}, { passive: true });

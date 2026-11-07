@@ -65,6 +65,7 @@ export function parseBackup(text) {
     if (Number.isFinite(e.minutes) && e.minutes >= 0) entry.minutes = e.minutes;
     if (typeof e.note === 'string') entry.note = e.note;
     if (typeof e.technique === 'string') entry.technique = e.technique;
+    if (typeof e.link === 'string') entry.link = e.link;
     return entry;
   });
   const claimed = parsed.claimed && typeof parsed.claimed === 'object' ? parsed.claimed : {};

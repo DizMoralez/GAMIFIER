@@ -53,7 +53,8 @@ test('xp: every action pays its flat amount', () => {
   const cases = [['fortune', 'recruit', 500], ['fortune', 'trial', 75], ['fortune', 'lesson', 50],
     ['fortune', 'retained', 100], ['fortune', 'founding', 15], ['spirit', 'guided', 50], ['spirit', 'unguided', 100], ['spirit', 'book', 150],
     ['spirit', 'book_new', 250], ['guitar', 'setlist', 50], ['guitar', 'riff', 75], ['guitar', 'song', 150],
-    ['bass', 'riff', 75], ['bass', 'song', 150]];
+    ['bass', 'riff', 75], ['bass', 'song', 150],
+    ['vocals', 'warmup', 25], ['vocals', 'setlist', 50], ['vocals', 'song', 100]];
   for (const [region, action, xp] of cases) eq(totalXp([entry(region, action, at(0))]), xp);
 });
 
@@ -190,6 +191,53 @@ test('skills: each has its own XP, and old mastery entries become guitar', () =>
   eq(parseBackup(old).log[0].region, 'guitar');
 });
 
+test('vocals: practice pays 60 XP an hour', () => {
+  eq(totalXp([entry('vocals', 'practice', at(0), { minutes: 45 })]), 45);
+});
+
+test('warm-up: later setlist and practice that day pay x1.2, rounded', () => {
+  const warm = entry('vocals', 'warmup', at(0, 18), { minutes: 15 });
+  const setlist = entry('vocals', 'setlist', at(0, 19));
+  const practice = entry('vocals', 'practice', at(0, 20), { minutes: 45 });
+  const s = scoreLog([practice, setlist, warm], CONFIG);
+  eq([s.get(warm.id), s.get(setlist.id), s.get(practice.id)], [25, 60, 54]);
+});
+
+test('warm-up: no boost before it, the next day, on songs, or for other skills', () => {
+  const xp = (log, i) => scoreLog(log, CONFIG).get(log[i].id);
+  eq(xp([entry('vocals', 'setlist', at(0, 17)), entry('vocals', 'warmup', at(0, 18))], 0), 50);
+  eq(xp([entry('vocals', 'warmup', at(0)), entry('vocals', 'setlist', at(1))], 1), 50);
+  eq(xp([entry('vocals', 'warmup', at(0)), entry('vocals', 'song', at(0, 21), { technique: 'a' })], 1), 100);
+  eq(xp([entry('vocals', 'warmup', at(0)), entry('guitar', 'setlist', at(0, 21), { minutes: 60 })], 1), 90);
+  eq(xp([entry('vocals', 'warmup', at(0, 23)), entry('vocals', 'setlist', at(1, 1))], 1), 60);
+});
+
+test('warm-up: deleting it removes the boost, a second one changes nothing', () => {
+  const warm = entry('vocals', 'warmup', at(0, 18));
+  const setlist = entry('vocals', 'setlist', at(0, 20));
+  eq(totalXp([setlist]), 50);
+  eq(totalXp([warm, setlist]), 85);
+  eq(totalXp([warm, entry('vocals', 'warmup', at(0, 19)), setlist]), 110);
+});
+
+test('vocals setlist: 90 XP an hour in 15 min steps', () => {
+  const xp = minutes => totalXp([entry('vocals', 'setlist', at(0), { minutes })]);
+  eq([xp(30), xp(45), xp(60), xp(90)], [45, 68, 90, 135]);
+});
+
+test('band practice: 150 XP an hour to guitar and to vocals, warm-up boosts the vocals half', () => {
+  const pair = ts => [entry('guitar', 'band', ts, { minutes: 120, link: 'l' }), entry('vocals', 'band', ts, { minutes: 120, link: 'l' })];
+  eq(totalXp(pair(at(0))), 600);
+  const log = [entry('vocals', 'warmup', at(0, 17), { minutes: 15 }), ...pair(at(0))];
+  const s = scoreLog(log, CONFIG);
+  eq([s.get(log[1].id), s.get(log[2].id)], [300, 360]);
+});
+
+test('quest: any vocals entry counts as a day too', () => {
+  eq(daysOf([entry('vocals', 'practice', at(0), { minutes: 30 })]).size, 1);
+  eq(daysOf([entry('vocals', 'warmup', at(0), { minutes: 15 }), entry('bass', 'riff', at(0))]).size, 1);
+});
+
 // ----- quest week -----
 
 test('week: empty before any run, starting today', () => {
@@ -220,7 +268,7 @@ test('week: a missed day resets progress', () => {
   eq(questWeek(daysOf(runsOn(0, 1, 2, 5)), dayOf(5), 7).done, 1);
 });
 
-// ----- count quest: Back to Class -----
+// ----- count quest: Class in Session -----
 
 // The tests set their own start, so they don't depend on the live numbers in config.
 const backToClass = { ...CONFIG.QUESTS.find(q => q.id === 'backToClass'), startCount: 0, since: undefined };
@@ -266,6 +314,13 @@ test('technique: deleting the entry frees the name; a regular exercise never cla
   eq(techniqueTaken([], CONFIG, 'Breath Counting'), false);
   const regular = [entry('spirit', 'book', at(0), { technique: 'Breath Counting' })];
   eq(techniqueTaken(regular, CONFIG, 'Breath Counting'), false);
+});
+
+test('technique: names are claimed per skill', () => {
+  const song = [entry('vocals', 'song', at(0), { technique: 'Black Opium' })];
+  eq(techniqueTaken(song, CONFIG, 'black  opium', 'vocals'), true);
+  eq(techniqueTaken(song, CONFIG, 'Black Opium', 'spirit'), false);
+  eq(techniqueTaken(song, CONFIG, 'Another song', 'vocals'), false);
 });
 
 // ----- rewards -----
@@ -333,6 +388,11 @@ test('backup: bad files are rejected', () => {
     try { parseBackup(text); } catch (err) { threw = true; }
     eq([text, threw], [text, true]);
   }
+});
+
+test('backup: a combo link survives export and import', () => {
+  const log = [{ id: 'a', region: 'guitar', action: 'band', ts: at(0), minutes: 60, link: 'k' }];
+  eq(parseBackup(toBackupJson({ version: 1, log, claimed: {} })).log[0].link, 'k');
 });
 
 test('backup: lastBackupAt survives export and import', () => {
