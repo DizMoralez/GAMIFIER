@@ -97,7 +97,19 @@ function groupCardInner(id, stats) {
 
 // ----- quests -----
 
-const questFor = id => CONFIG.QUESTS.filter(q => q.home === id);
+const questDone = id => {
+  const q = CONFIG.QUESTS.find(x => x.id === id);
+  if (!q) return false;
+  const p = questProgress(q, data.log, CONFIG, Date.now());
+  return p.complete || !!p.cleared;
+};
+const questVisible = q => !q.after || questDone(q.after);
+const visibleQuests = () => CONFIG.QUESTS.filter(questVisible);
+const rewardVisible = r => {
+  const q = r.unlock.type === 'quest' && CONFIG.QUESTS.find(x => x.id === r.unlock.quest);
+  return !q || questVisible(q);
+};
+const questFor = id => visibleQuests().filter(q => q.home === id);
 
 function pips(p, cls = 'pip') {
   return Array.from({ length: p.target }, (_, i) => (
@@ -105,9 +117,9 @@ function pips(p, cls = 'pip') {
 }
 
 function questOverview() {
-  if (!CONFIG.QUESTS.length) return '';
+  if (!visibleQuests().length) return '';
   const now = Date.now();
-  const rows = CONFIG.QUESTS.map(q => {
+  const rows = visibleQuests().map(q => {
     const p = questProgress(q, data.log, CONFIG, now);
     const clear = p.complete || p.cleared;
     return `<button class="pick quest-row" data-region="${esc(q.home)}" data-key="quest-${esc(q.id)}" data-act="go" data-to="${esc(q.home)}">
@@ -208,14 +220,17 @@ const comboPicks = id => {
   })).join('')}</section>`;
 };
 
+const openFolds = new Set();   // skills unfolded on the Mastery screen; all folded on entry
+
 function groupView(id, stats) {
   const group = CONFIG.GROUPS[id];
   const skills = group.skills.map(k => {
     const region = CONFIG.REGIONS[k];
     if (region.locked) return '';
+    const open = openFolds.has(k);
     return `<section class="box card card-static skill-card" data-region="${k}">
-      ${regionCardInner(k, stats)}
-      <span class="card-actions">${region.actions.filter(a => !a.hidden).map(a => actionPick(k, a)).join('')}</span>
+      <button class="fold" data-act="fold" data-id="${k}" aria-expanded="${open}">${regionCardInner(k, stats)}</button>
+      ${open ? `<span class="card-actions">${region.actions.filter(a => !a.hidden).map(a => actionPick(k, a)).join('')}</span>` : ''}
     </section>`;
   }).join('');
   const locked = group.skills.filter(k => CONFIG.REGIONS[k].locked);
@@ -235,7 +250,9 @@ function regionView(id, stats) {
   return `
     ${backButton()}
     <section class="box card card-static" data-region="${id}">${regionCardInner(id, stats)}</section>
-    <section class="box menu">${region.actions.filter(a => !a.hidden).map(a => actionPick(id, a)).join('')}</section>
+    <section class="box menu">${id === 'fortune' ? pick({
+      key: 'nav-scholars', attrs: 'data-act="go" data-to="scholars"', label: 'Scholars',
+      sub: 'Roster, recruit, remove', right: `<span class="pick-xp">${scholars().length}</span>` }) : ''}${region.actions.filter(a => !a.hidden).map(a => actionPick(id, a)).join('')}</section>
     ${questFor(id).map(questPanel).join('')}`;
 }
 
@@ -272,8 +289,26 @@ function historyView() {
     <section class="box history">${rows || '<p class="dim" style="padding:10px">Nothing logged yet.</p>'}</section>`;
 }
 
+const scholars = () => (Array.isArray(data.scholars) ? data.scholars : CONFIG.SCHOLARS);
+
+function scholarsView() {
+  const recruit = findAction(CONFIG, 'fortune', 'recruit');
+  const rows = scholars().map((name, i) => `<div class="roster-row" data-region="fortune">
+      <span class="roster-name">${esc(name)}</span>
+      <button class="entry-del" data-act="unenroll" data-id="${i}" aria-label="Remove ${esc(name)}">DEL</button>
+    </div>`).join('');
+  return `
+    ${backButton('fortune')}
+    <section class="box" data-region="fortune"><h1 class="title">SCHOLARS · ${scholars().length}</h1></section>
+    <section class="box menu" data-region="fortune">${pick({
+      key: 'recruit', attrs: 'data-act="recruitDialog"', label: 'Recruit new Scholar',
+      sub: 'Adds them to the roster', right: `<span class="pick-xp">+${recruit.xp}</span>` })}</section>
+    <section class="box history">${rows || '<p class="dim">No Scholars yet.</p>'}</section>
+    <p class="dim version">Retention (+100 a Scholar) is checked on the 1st of each month.</p>`;
+}
+
 function vaultView() {
-  const rows = rewardStates(data.log, data.claimed, CONFIG).map(r => {
+  const rows = rewardStates(data.log, data.claimed, CONFIG).filter(rewardVisible).map(r => {
     const foot = {
       locked: '<span class="tag">LOCKED</span>',
       unlocked: `<button class="action" data-act="claim" data-id="${esc(r.id)}">${ARROW}MARK CLAIMED</button>`,
@@ -313,13 +348,13 @@ function settingsView() {
 
 function currentRoute() {
   const route = location.hash.slice(1);
-  return CONFIG.HOME.includes(route) || ['history', 'vault', 'settings'].includes(route) ? route : 'home';
+  return CONFIG.HOME.includes(route) || ['history', 'vault', 'settings', 'scholars'].includes(route) ? route : 'home';
 }
 
 function render() {
   const stats = regionStats(data.log, CONFIG, Date.now());
   const route = currentRoute();
-  const views = { home: homeView, history: historyView, vault: vaultView, settings: settingsView };
+  const views = { home: homeView, history: historyView, vault: vaultView, settings: settingsView, scholars: scholarsView };
   const view = views[route] || (CONFIG.GROUPS[route] ? groupView : regionView);
   $('#view').innerHTML = timerBar() + view(route, stats);
   tickTimer();
@@ -781,8 +816,9 @@ function syncOut(before, after) {
     if (cloud) cloudWrite(c => c.doc(`log/${e.id}`).delete(), () => enqueue('del', e.id));
     else enqueue('del', e.id);
   }
-  if (cloud && (JSON.stringify(before.claimed) !== JSON.stringify(after.claimed) || before.lastBackupAt !== after.lastBackupAt)) {
-    cloudWrite(c => c.doc('meta/state').set({ seeded: true, claimed: after.claimed, lastBackupAt: after.lastBackupAt || null }), () => {});
+  if (cloud && (JSON.stringify(before.claimed) !== JSON.stringify(after.claimed) || before.lastBackupAt !== after.lastBackupAt
+      || JSON.stringify(before.scholars) !== JSON.stringify(after.scholars))) {
+    cloudWrite(c => c.doc('meta/state').set(metaDoc(after)), () => {});
   }
 }
 
@@ -809,6 +845,8 @@ function adoptCloudLog(docs) {
   store.save(data);
 }
 
+const metaDoc = d => ({ seeded: true, claimed: d.claimed, lastBackupAt: d.lastBackupAt || null, scholars: Array.isArray(d.scholars) ? d.scholars : CONFIG.SCHOLARS });
+
 let subscribed = false;
 async function startSync() {
   const db = cloud || await window.claude?.use?.('db');
@@ -822,7 +860,7 @@ async function startSync() {
     const meta = await db.doc('meta/state').get();
     if (!meta.exists) {
       for (const e of data.log) await db.doc(`log/${e.id}`).set(e);
-      await db.doc('meta/state').set({ seeded: true, claimed: data.claimed, lastBackupAt: data.lastBackupAt || null });
+      await db.doc('meta/state').set(metaDoc(data));
     }
     await flushQueue(db);
     cloud = db;
@@ -838,6 +876,7 @@ async function startSync() {
         const m = snap.data();
         if (!m) return;
         data = { ...data, claimed: m.claimed || {} };
+        if (Array.isArray(m.scholars)) data.scholars = m.scholars;
         if (Number.isFinite(m.lastBackupAt)) data.lastBackupAt = m.lastBackupAt; else delete data.lastBackupAt;
         store.save(data);
         render();
@@ -924,6 +963,7 @@ async function importBackup(file) {
 const actions = {
   go(el) {
     cursor = null;
+    if (CONFIG.GROUPS[el.dataset.to]) openFolds.clear();
     location.hash = el.dataset.to === 'home' ? '' : el.dataset.to;
     window.scrollTo(0, 0);
   },
@@ -985,6 +1025,44 @@ const actions = {
     const reward = CONFIG.REWARDS.find(r => r.id === el.dataset.id);
     openConfirm('Claim reward?', reward.title, 'YES, CLAIMED', () => {
       if (commit(d => { d.claimed[reward.id] = Date.now(); return d; })) render();
+    });
+  },
+  fold(el) {
+    const k = el.dataset.id;
+    if (openFolds.has(k)) openFolds.delete(k); else openFolds.add(k);
+    render();
+  },
+  recruitDialog() {
+    const action = findAction(CONFIG, 'fortune', 'recruit');
+    openDialog(`
+      <h2 class="title">Recruit new Scholar</h2>
+      <p class="dim num">+${action.xp} XP</p>
+      <label>Name <input id="sch-name" maxlength="40" autocomplete="off" autofocus></label>
+      <p class="error" id="dialog-error"></p>
+      <div class="stack">
+        <button type="submit" class="action" data-dialog="submit">${ARROW}RECRUIT</button>
+        ${CANCEL}
+      </div>`, {
+      submit() {
+        const name = $('#sch-name').value.trim().replace(/\s+/g, ' ');
+        if (!name) { $('#dialog-error').textContent = 'Enter a name.'; return; }
+        if (scholars().some(s => s.toLowerCase() === name.toLowerCase())) {
+          $('#dialog-error').textContent = `${name} is already on the roster.`;
+          return;
+        }
+        closeDialog();
+        const list = [...scholars(), name];
+        commit(d => { d.scholars = list; return d; });
+        logEntry('fortune', 'recruit', { note: name });
+      },
+      cancel: closeDialog,
+    });
+  },
+  unenroll(el) {
+    const i = Number(el.dataset.id);
+    const name = scholars()[i];
+    openConfirm('Remove Scholar?', `${name} leaves the roster. XP already earned stays.`, 'YES, REMOVE', () => {
+      if (commit(d => { d.scholars = scholars().filter((_, j) => j !== i); return d; })) render();
     });
   },
   combo(el) {

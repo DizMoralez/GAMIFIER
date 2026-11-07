@@ -70,6 +70,7 @@ export function parseBackup(text) {
   });
   const claimed = parsed.claimed && typeof parsed.claimed === 'object' ? parsed.claimed : {};
   const clean = { version: VERSION, log, claimed };
+  if (Array.isArray(parsed.scholars)) clean.scholars = parsed.scholars.filter(s => typeof s === 'string');
   if (Number.isFinite(parsed.lastBackupAt)) clean.lastBackupAt = parsed.lastBackupAt;
   return clean;
 }

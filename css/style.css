@@ -22,6 +22,8 @@
   --fog-ink: #7c7c7c;
   --spirit: #3fae5a;
   --mastery: #ee8a2a;
+  --vocals: #ec5f9c;
+  --bass: #9b6bd6;
   --fortune: #eec42f;
   --title: 'Press Start 2P', ui-monospace, Menlo, monospace;
   --body: 'Pixelify Sans', ui-monospace, Menlo, monospace;
@@ -29,7 +31,9 @@
 }
 [data-region='fortune'] { --c: var(--fortune); }
 [data-region='spirit'] { --c: var(--spirit); }
-[data-region='mastery'], [data-region='guitar'], [data-region='bass'] { --c: var(--mastery); }
+[data-region='mastery'], [data-region='guitar'] { --c: var(--mastery); }
+[data-region='vocals'] { --c: var(--vocals); }
+[data-region='bass'] { --c: var(--bass); }
 
 * { box-sizing: border-box; margin: 0; padding: 0; }
 html { background: var(--bg); -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
@@ -362,3 +366,12 @@ dialog input:focus { outline: 2px solid var(--ink); outline-offset: 1px; }
 /* Optional start and end times in the logging dialogs */
 .when-hint { margin-top: 12px; }
 .when { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+
+/* Folded skill cards on the Mastery screen */
+.fold { display: block; width: 100%; text-align: left; padding: 0; }
+.fold .card-band::after { content: '+'; font: 400 13px/1 var(--title); margin-left: 8px; }
+.fold[aria-expanded='true'] .card-band::after { content: '-'; }
+/* Scholars roster */
+.roster-row { display: flex; align-items: center; gap: 10px; padding: 10px 6px 10px 12px; border-left: 6px solid var(--c); }
+.roster-row + .roster-row { border-top: 2px solid #dcdcdc; }
+.roster-name { flex: 1; font-weight: 600; font-size: 20px; overflow-wrap: anywhere; }

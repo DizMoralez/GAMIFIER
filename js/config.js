@@ -1,7 +1,7 @@
 // Everything tweakable lives here. XP is derived from the log using these
 // values, so changing an XP number also re-scores past entries.
 export const CONFIG = {
-  VERSION: '1.07',
+  VERSION: '1.08',
   CHARACTER: 'YANCHI',
 
   // Hour a new game day starts. Until then, sessions count for the previous day.
@@ -17,11 +17,12 @@ export const CONFIG = {
       skill: 'School',
       startXp: 2840, // banked before v1, carried over from v0.2
       actions: [
-        { id: 'recruit', label: 'Recruit new Scholar', xp: 500 },
-        { id: 'trial', label: 'Trial lesson', xp: 75 },
+        // recruit and retained are hidden: recruits are logged from the Scholars screen,
+        // retention is logged by the monthly scheduled task (1st of the month).
+        { id: 'recruit', label: 'Recruit new Scholar', xp: 500, hidden: true },
+        { id: 'trial', label: 'Trial lesson', xp: 100 },
         { id: 'lesson', label: 'Lesson delivered', xp: 50 },
-        { id: 'retained', label: 'Scholar retained 1 month', xp: 100 },
-        { id: 'founding', label: 'Founding Roster', xp: 15 },
+        { id: 'retained', label: 'Scholar retained 1 month', xp: 100, hidden: true },
       ],
     },
     spirit: {
@@ -85,8 +86,11 @@ export const CONFIG = {
   // Groups: one card and one screen showing several skills, each with its own level.
   // Locked skills stay hidden until `locked` is removed.
   GROUPS: {
-    mastery: { name: 'MASTERY', skills: ['guitar', 'bass', 'vocals'] },
+    mastery: { name: 'MASTERY', skills: ['guitar', 'vocals', 'bass'] },
   },
+
+  // The roster on the Scholars screen starts with these (edit there, not here).
+  SCHOLARS: ['Aruzhan', 'Shamil', 'Dmitry', 'Ariana'],
 
   // Combos: one button on a group screen that logs one entry per skill at once. The entries are
   // linked, so undo and delete take both. stepper: hours or minutes with "+" and "-" buttons.
@@ -150,6 +154,22 @@ export const CONFIG = {
       startCount: 4,       // Scholars already gained before 7 Nov 2026
       since: '2026-11-07', // recruits logged from this day add to startCount
       unit: 'Scholars',
+      rewardLine: 'Reward: title "Senior Teacher"',
+    },
+    {
+      // after: stays hidden until that quest is complete (gradual unlock).
+      id: 'classPart2',
+      type: 'count',
+      home: 'fortune',
+      after: 'backToClass',
+      title: 'Class in Session: Part II',
+      region: 'fortune',
+      actions: ['recruit'],
+      goal: 'Reach 10 Scholars',
+      target: 10,
+      startCount: 4,
+      since: '2026-11-07',
+      unit: 'Scholars',
       rewardLine: 'Reward: title "Headmaster"',
     },
   ],
@@ -171,10 +191,17 @@ export const CONFIG = {
       unlock: { type: 'level', region: 'fortune', level: 4 },
     },
     {
-      id: 'headmaster',
-      title: 'Title: Headmaster',
+      id: 'seniorTeacher',
+      title: 'Title: Senior Teacher',
       requirement: 'Complete "Class in Session: Part 1" (7 Scholars)',
       unlock: { type: 'quest', quest: 'backToClass' },
+    },
+    {
+      // Shown in the vault only once Part II is visible.
+      id: 'headmaster',
+      title: 'Title: Headmaster',
+      requirement: 'Complete "Class in Session: Part II" (10 Scholars)',
+      unlock: { type: 'quest', quest: 'classPart2' },
     },
   ],
 };

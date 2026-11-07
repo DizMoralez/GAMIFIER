@@ -30,7 +30,7 @@ Open http://localhost:8080/tests/ with the server running, or use the terminal (
 
 ## Version
 
-Current: 1.07. `VERSION` in `js/config.js` shows at the bottom of Settings; `CACHE` in `sw.js` carries it too.
+Current: 1.08. `VERSION` in `js/config.js` shows at the bottom of Settings; `CACHE` in `sw.js` carries it too.
 
 ## Updating
 

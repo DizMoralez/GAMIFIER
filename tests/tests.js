@@ -50,8 +50,8 @@ test('levels: progress inside a level', () => {
 // ----- XP from the log -----
 
 test('xp: every action pays its flat amount', () => {
-  const cases = [['fortune', 'recruit', 500], ['fortune', 'trial', 75], ['fortune', 'lesson', 50],
-    ['fortune', 'retained', 100], ['fortune', 'founding', 15], ['spirit', 'guided', 50], ['spirit', 'unguided', 100], ['spirit', 'book', 150],
+  const cases = [['fortune', 'recruit', 500], ['fortune', 'trial', 100], ['fortune', 'lesson', 50],
+    ['fortune', 'retained', 100], ['spirit', 'guided', 50], ['spirit', 'unguided', 100], ['spirit', 'book', 150],
     ['spirit', 'book_new', 250], ['guitar', 'setlist', 50], ['guitar', 'riff', 75], ['guitar', 'song', 150],
     ['bass', 'riff', 75], ['bass', 'song', 150],
     ['vocals', 'warmup', 25], ['vocals', 'setlist', 50], ['vocals', 'song', 100]];
@@ -63,6 +63,13 @@ test('xp: deleting an entry recalculates level and total', () => {
   eq(regionStats(log, CONFIG, at(3)).spirit.level, 2);
   eq(regionStats(log.slice(1), CONFIG, at(3)).spirit.total, 750);
   eq(regionStats(log.slice(1), CONFIG, at(3)).spirit.level, 1);
+});
+
+test('class part II: 10 Scholars, same recruits as part I', () => {
+  const q2 = CONFIG.QUESTS.find(q => q.id === 'classPart2');
+  const recruits = n => Array.from({ length: n }, (_, i) => entry('fortune', 'recruit', at(10 + i)));
+  eq(questProgress(q2, recruits(3), CONFIG, at(20)), { done: 7, target: 10, complete: false });
+  eq(questProgress(q2, recruits(6), CONFIG, at(20)).complete, true);
 });
 
 test('xp: entries unknown to the config score 0 and do not crash', () => {
