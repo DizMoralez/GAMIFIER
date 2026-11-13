@@ -4,7 +4,7 @@ for hosts that block ES modules such as Claude artifacts), css, fonts, icons and
 Usage (from anywhere): python3 tools/build.py yanchi|mariam [OUT.html]
 The player is chosen here, at build time: the core (js/app.js, engine, storage, icons, css) is shared,
 and only the config, the portrait and the manifest/icons differ. The unbuilt repo root is YANCHI's PWA."""
-import re, shutil, sys
+import base64, re, shutil, sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -37,6 +37,15 @@ def inline_html(player):
     html = html.replace('<title>GAMIFIER</title>', f'<title>{name}</title>')
     html = html.replace('content="GAMIFIER"', f'content="{name}"')
     html = html.replace('''content="YANCHI's real-life RPG habit logger"''', f'content="{desc}"')
+    # The stylesheet and fonts go inside the page too: some viewers (Claude artifacts on older iOS) load the
+    # page but not the files next to it, which left the app unstyled.
+    css = (ROOT / 'css' / 'style.css').read_text()
+    for font in ('press-start-2p', 'pixelify-sans'):
+        data = base64.b64encode((ROOT / 'fonts' / f'{font}.woff2').read_bytes()).decode()
+        css = css.replace(f"url('../fonts/{font}.woff2')", f"url(data:font/woff2;base64,{data})")
+    assert '../fonts/' not in css
+    html = re.sub(r'<link rel="preload" href="fonts/[^"]+" as="font"[^>]*>\n', '', html)
+    html = html.replace('<link rel="stylesheet" href="css/style.css">', '<style>\n' + css + '</style>')
     return html.replace('<script type="module" src="js/app.js"></script>',
                         '<script>\n' + js.replace('</script', '<\\/script') + '\n</script>')
 
