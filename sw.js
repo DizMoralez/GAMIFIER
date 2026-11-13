@@ -12,6 +12,7 @@ const FILES = [
   'js/icons.js',
   'js/sprite.js',
   'js/storage.js',
+  'shared/band.js',
   'fonts/press-start-2p.woff2',
   'fonts/pixelify-sans.woff2',
   'icons/icon-180.png',

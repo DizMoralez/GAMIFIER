@@ -18,6 +18,16 @@ Open http://localhost:8080/tests/ with the server running, or use the terminal (
 /System/Library/Frameworks/JavaScriptCore.framework/Versions/A/Helpers/jsc -m tests/run-jsc.js
 ```
 
+## Players (one codebase, one build per player)
+
+The repo root is YANCHI's PWA and runs with no build step. Mariam's game (MARIAM) uses the same core with her own config.
+
+- Shared core: `js/app.js`, `js/engine.js`, `js/storage.js`, `js/icons.js`, `css/`, `fonts/`. Player-specific things (name, colours, storage keys, roster, rewards) come from the config.
+- `shared/band.js`: BLACK OPIUM band practice, defined once. Each player logs their own (no shared log).
+- YANCHI: `js/config.js`, `js/sprite.js`, `manifest.json`, `icons/`.
+- MARIAM: `players/mariam/`.
+- `python3 tools/build.py yanchi|mariam` writes `dist/<player>/` (single-file `index.html` with css, fonts, icons, manifest), ready to publish as that player's artifact. `tools/build_artifact.py OUT.html` still builds YANCHI's single file.
+
 ## Files
 
 - `js/config.js`: XP, levels, streak bonus, quests and rewards. This is the file to edit.

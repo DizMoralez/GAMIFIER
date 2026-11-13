@@ -20,20 +20,11 @@
   --track: #333333;
   --fog: #c9c9c9;
   --fog-ink: #7c7c7c;
-  --spirit: #3fae5a;
-  --mastery: #ee8a2a;
-  --vocals: #ec5f9c;
-  --bass: #9b6bd6;
-  --fortune: #eec42f;
   --title: 'Press Start 2P', ui-monospace, Menlo, monospace;
   --body: 'Pixelify Sans', ui-monospace, Menlo, monospace;
   --c: var(--ink);
 }
-[data-region='fortune'] { --c: var(--fortune); }
-[data-region='spirit'] { --c: var(--spirit); }
-[data-region='mastery'], [data-region='guitar'] { --c: var(--mastery); }
-[data-region='vocals'] { --c: var(--vocals); }
-[data-region='bass'] { --c: var(--bass); }
+/* Region colours ([data-region] -> --c) come from CONFIG.COLORS, see js/app.js. */
 
 * { box-sizing: border-box; margin: 0; padding: 0; }
 html { background: var(--bg); -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }

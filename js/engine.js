@@ -71,9 +71,9 @@ export function streakDays(log, cfg, id) {
   return days;
 }
 
-// The music streak drives the (unused for now) streak bonus.
-export const questDays = (log, cfg) => streakDays(log, cfg, 'mastery');
-const inStreak = (cfg, e) => countsFor(cfg, 'mastery', e);
+// The streak named by BONUS_STREAK (music) drives the (unused for now) streak bonus.
+export const questDays = (log, cfg) => streakDays(log, cfg, cfg.BONUS_STREAK);
+const inStreak = (cfg, e) => countsFor(cfg, cfg.BONUS_STREAK, e);
 
 function runEndingAt(days, day) {
   let length = 0;

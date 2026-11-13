@@ -6,7 +6,14 @@ import { createStore, parseBackup, toBackupJson } from './storage.js';
 import { spriteSvg } from './sprite.js';
 import { iconSvg } from './icons.js';
 
-const store = createStore();
+// Every key this app keeps on the device starts with the player's prefix, so two players' apps never collide.
+const KEY = name => `${CONFIG.STORAGE_PREFIX}.${name}`;
+const store = createStore(undefined, KEY('data'));
+
+// Region colours from the config: [data-region="id"] sets --c, which cards, bars and glows use.
+const regionColors = document.createElement('style');
+regionColors.textContent = Object.entries(CONFIG.COLORS).map(([id, c]) => `[data-region='${id}'] { --c: ${c}; }`).join('\n');
+document.head.append(regionColors);
 let data = store.load();
 let cursor = null; // data-key of the item the arrow rests on
 let lastLogAt = -Infinity;
@@ -253,10 +260,10 @@ function homeView(_route, stats) {
     <nav class="box menu">
       ${pick({ key: 'nav-quests', attrs: 'data-act="go" data-to="quests"', label: 'Quest Log', right: `<span class="pick-xp">${finishedQuests().length}</span>` })}
       ${pick({ key: 'nav-history', attrs: 'data-act="go" data-to="history"', label: 'History' })}
-      ${pick({ key: 'nav-vault', attrs: 'data-act="go" data-to="vault"', label: 'Reward Vault' })}
+      ${CONFIG.REWARDS.length ? pick({ key: 'nav-vault', attrs: 'data-act="go" data-to="vault"', label: 'Reward Vault' }) : ''}
       ${pick({ key: 'nav-settings', attrs: 'data-act="go" data-to="settings"', label: 'Settings' })}
     </nav>
-    <p class="version num" id="sync-line">GAMIFIER v${esc(CONFIG.VERSION)} · ${syncLabel()}</p>`;
+    <p class="version num" id="sync-line">${esc(CONFIG.APP_NAME)} v${esc(CONFIG.VERSION)} · ${syncLabel()}</p>`;
 }
 
 const xpText = a => (a.choices ? `+${a.perHour / 60}/min` : a.perHour ? `+${a.perHour}/hr` : `+${a.xp}`);
@@ -312,11 +319,13 @@ function groupView(id, stats) {
 
 function regionView(id, stats) {
   const region = CONFIG.REGIONS[id];
+  // A region whose actions are all logged elsewhere (Fortune: calendar sync and the roster) has nothing to backdate.
+  const loggable = region.actions.some(a => !a.hidden);
   return `
     ${backButton()}
     <section class="box card card-static" data-region="${id}">${regionCardInner(id, stats)}</section>
-    ${id === 'fortune' ? '' : dayPicker()}
-    <section class="box menu">${id === 'fortune' ? pick({
+    ${loggable ? dayPicker() : ''}
+    <section class="box menu">${id === CONFIG.ROSTER_REGION ? pick({
       key: 'nav-scholars', attrs: 'data-act="go" data-to="scholars"', label: 'Scholars',
       sub: 'Roster, recruit, remove', right: `<span class="pick-xp">${scholars().length}</span>` }) : ''}${region.actions.filter(a => !a.hidden).map(a => actionPick(id, a)).join('')}</section>
     ${questFor(id).map(questPanel).join('')}
@@ -356,18 +365,19 @@ function historyView() {
     <section class="box history">${rows || '<p class="dim" style="padding:10px">Nothing logged yet.</p>'}</section>`;
 }
 
-const scholars = () => (Array.isArray(data.scholars) ? data.scholars : CONFIG.SCHOLARS);
+// The Scholars roster is on only when the config has ROSTER_REGION and SCHOLARS.
+const scholars = () => (Array.isArray(data.scholars) ? data.scholars : CONFIG.SCHOLARS || []);
 
 function scholarsView() {
-  const recruit = findAction(CONFIG, 'fortune', 'recruit');
-  const rows = scholars().map((name, i) => `<div class="roster-row" data-region="fortune">
+  const recruit = findAction(CONFIG, CONFIG.ROSTER_REGION, 'recruit');
+  const rows = scholars().map((name, i) => `<div class="roster-row" data-region="${CONFIG.ROSTER_REGION}">
       <span class="roster-name">${esc(name)}</span>
       <button class="entry-del" data-act="unenroll" data-id="${i}" aria-label="Remove ${esc(name)}">DEL</button>
     </div>`).join('');
   return `
-    ${backButton('fortune')}
-    <section class="box" data-region="fortune"><h1 class="title">SCHOLARS · ${scholars().length}</h1></section>
-    <section class="box menu" data-region="fortune">${pick({
+    ${backButton(CONFIG.ROSTER_REGION)}
+    <section class="box" data-region="${CONFIG.ROSTER_REGION}"><h1 class="title">SCHOLARS · ${scholars().length}</h1></section>
+    <section class="box menu" data-region="${CONFIG.ROSTER_REGION}">${pick({
       key: 'recruit', attrs: 'data-act="recruitDialog"', label: 'Recruit new Scholar',
       sub: 'Adds them to the roster', right: `<span class="pick-xp">+${recruit.xp}</span>` })}</section>
     <section class="box history">${rows || '<p class="dim">No Scholars yet.</p>'}</section>
@@ -408,14 +418,15 @@ function settingsView() {
       <button class="action" data-act="export">${ARROW}EXPORT BACKUP</button>
       <button class="action" data-act="import">${ARROW}IMPORT BACKUP</button>
     </section>
-    <p class="version num">GAMIFIER v${esc(CONFIG.VERSION)}</p>`;
+    <p class="version num">${esc(CONFIG.APP_NAME)} v${esc(CONFIG.VERSION)}</p>`;
 }
 
 // ----- render -----
 
 function currentRoute() {
   const route = location.hash.slice(1);
-  return CONFIG.HOME.includes(route) || ['history', 'vault', 'settings', 'scholars', 'quests'].includes(route) ? route : 'home';
+  const screens = ['history', 'settings', 'quests', ...(CONFIG.REWARDS.length ? ['vault'] : []), ...(CONFIG.ROSTER_REGION ? ['scholars'] : [])];
+  return CONFIG.HOME.includes(route) || screens.includes(route) ? route : 'home';
 }
 
 function render() {
@@ -613,7 +624,7 @@ function openConfirm(title, text, yesLabel, onYes) {
 // ----- timer -----
 
 // A running timer survives closing the app: it is just a start time on disk.
-const TIMER_KEY = 'gamifier.v1.timer';
+const TIMER_KEY = KEY('timer');
 const loadTimer = () => {
   try { return JSON.parse(localStorage.getItem(TIMER_KEY)) || null; } catch (err) { return null; }
 };
@@ -858,7 +869,7 @@ let writeQueue = Promise.resolve();
 
 // Changes made while the cloud is out of reach wait here (in localStorage, so they survive
 // a closed app) and go up on the next connect or app resume. { set: {id: entry}, del: [id] }
-const QUEUE_KEY = 'gamifier.v1.pending';
+const QUEUE_KEY = KEY('pending');
 function readQueue() {
   try { return JSON.parse(localStorage.getItem(QUEUE_KEY)) || { set: {}, del: [] }; } catch (err) { return { set: {}, del: [] }; }
 }
@@ -882,7 +893,7 @@ function syncLabel() {
 }
 function updateSyncLine() {
   const el = document.getElementById('sync-line');
-  if (el) el.textContent = `GAMIFIER v${CONFIG.VERSION} · ${syncLabel()}`;
+  if (el) el.textContent = `${CONFIG.APP_NAME} v${CONFIG.VERSION} · ${syncLabel()}`;
 }
 
 function cloudWrite(job, onFail) {
@@ -934,7 +945,7 @@ function adoptCloudLog(docs) {
   store.save(data);
 }
 
-const metaDoc = d => ({ seeded: true, claimed: d.claimed, lastBackupAt: d.lastBackupAt || null, scholars: Array.isArray(d.scholars) ? d.scholars : CONFIG.SCHOLARS });
+const metaDoc = d => ({ seeded: true, claimed: d.claimed, lastBackupAt: d.lastBackupAt || null, ...(CONFIG.ROSTER_REGION ? { scholars: Array.isArray(d.scholars) ? d.scholars : CONFIG.SCHOLARS } : {}) });
 
 let subscribed = false;
 async function startSync() {
@@ -1000,7 +1011,7 @@ async function resync() {
 
 async function exportBackup() {
   const stamp = new Date().toLocaleDateString('en-CA');
-  const name = `gamifier-backup-${stamp}.json`;
+  const name = `${CONFIG.APP_NAME.toLowerCase()}-backup-${stamp}.json`;
   const lastBackupAt = Date.now();
   const file = new File([toBackupJson({ ...data, lastBackupAt })], name, { type: 'application/json' });
   const markDone = message => {
@@ -1106,7 +1117,7 @@ const actions = {
   delete(el) {
     const entry = data.log.find(e => e.id === el.dataset.id);
     if (!entry) return;
-    openConfirm('Delete entry?', `${entryLabel(entry)}, ${formatWhen(entry.ts)}. XP will be recalculated.${entry.link ? ' The matching guitar/vocals entry goes too.' : ''}`, 'YES, DELETE', () => {
+    openConfirm('Delete entry?', `${entryLabel(entry)}, ${formatWhen(entry.ts)}. XP will be recalculated.${entry.link ? ` ${CONFIG.LINKED_NOTE}` : ''}`, 'YES, DELETE', () => {
       if (commit(d => dropEntry(d, entry.id))) {
         render();
         toast('Entry deleted.');
@@ -1125,7 +1136,7 @@ const actions = {
     render();
   },
   recruitDialog() {
-    const action = findAction(CONFIG, 'fortune', 'recruit');
+    const action = findAction(CONFIG, CONFIG.ROSTER_REGION, 'recruit');
     openDialog(`
       <h2 class="title">Recruit new Scholar</h2>
       <p class="dim num">+${action.xp} XP</p>
@@ -1145,7 +1156,7 @@ const actions = {
         closeDialog();
         const list = [...scholars(), name];
         commit(d => { d.scholars = list; return d; });
-        logEntry('fortune', 'recruit', { note: name });
+        logEntry(CONFIG.ROSTER_REGION, 'recruit', { note: name });
       },
       cancel: closeDialog,
     });

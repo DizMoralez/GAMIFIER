@@ -3,6 +3,8 @@
 // Master a song: +150 XP, once per song name in each skill (the dialog asks for the name).
 // technique + noun: asks for a name and pays once per name in this skill. info: shown in the dialog.
 // Old guitar and bass entries logged as "Complete a song" (no name) keep scoring 150.
+import { BAND_ACTION, bandCombo } from '../shared/band.js';
+
 const SONG = {
   id: 'song', label: 'Master a song', sub: 'Once per song', xp: 150, technique: true, noun: 'song',
   info: 'Mastered = you played it back-to-back 3 times with little to no mistakes.',
@@ -11,6 +13,21 @@ const SONG = {
 export const CONFIG = {
   VERSION: '1.11',
   CHARACTER: 'YANCHI',
+  // Player identity: app name (footer, backup file name, page title), home screen description,
+  // and the prefix of every key this app keeps on the device (each player has their own).
+  APP_NAME: 'GAMIFIER',
+  DESCRIPTION: "YANCHI's real-life RPG habit logger",
+  STORAGE_PREFIX: 'gamifier.v1',
+
+  // Colour of each region, group and streak (cards, bars, quest rows, level-up glow).
+  COLORS: {
+    fortune: '#eec42f',
+    spirit: '#3fae5a',
+    mastery: '#ee8a2a',
+    guitar: '#ee8a2a',
+    vocals: '#ec5f9c',
+    bass: '#9b6bd6',
+  },
 
   // Hour a new game day starts. Until then, sessions count for the previous day.
   // 0 means midnight.
@@ -55,7 +72,7 @@ export const CONFIG = {
         { id: 'setlist', label: 'Setlist Run', sub: 'BLACK OPIUM and more, 90 XP an hour', perHour: 90, minutes: true, xp: 50 },
         // perHour: XP is prorated by the minutes logged (manual or from the timer).
         { id: 'practice', label: 'Practice guitar', sub: '60 XP an hour', perHour: 60, minutes: true },
-        { id: 'band', label: 'BLACK OPIUM: Band practice', perHour: 150, minutes: true, hidden: true },
+        BAND_ACTION,
         { id: 'riff', label: 'Learn new riff', xp: 75 },
         SONG,
       ],
@@ -85,7 +102,7 @@ export const CONFIG = {
         { id: 'practice', label: 'Practice', sub: '60 XP an hour', perHour: 60, minutes: true },
         SONG,
         // hidden: not in the skill's list; logged only through a combo (see COMBOS).
-        { id: 'band', label: 'BLACK OPIUM: Band practice', perHour: 150, minutes: true, hidden: true },
+        BAND_ACTION,
       ],
     },
     // Unbuilt ideas (Production, ...) stay out of this file and out of the UI.
@@ -99,20 +116,17 @@ export const CONFIG = {
   },
 
   // The roster on the Scholars screen starts with these (edit there, not here).
+  // ROSTER_REGION: the region whose screen links to the Scholars roster. Leave both out to turn the roster off.
   SCHOLARS: ['Aruzhan', 'Shamil', 'Dmitry', 'Ariana'],
+  ROSTER_REGION: 'fortune',
 
   // Combos: one button on a group screen that logs one entry per skill at once. The entries are
   // linked, so undo and delete take both. stepper: hours or minutes with "+" and "-" buttons.
   COMBOS: [
-    {
-      id: 'bandPractice',
-      label: 'BLACK OPIUM: BAND PRACTICE',
-      sub: 'Guitar + Vocals together, 150 XP an hour each',
-      home: 'mastery',
-      stepper: { min: 60, step: 60, unit: 'hours' },
-      writes: [{ region: 'guitar', action: 'band' }, { region: 'vocals', action: 'band' }],
-    },
+    bandCombo({ home: 'mastery', regions: ['guitar', 'vocals'], sub: 'Guitar + Vocals together, 150 XP an hour each' }),
   ],
+  // Added to the delete dialog of an entry logged with others (a combo).
+  LINKED_NOTE: 'The matching guitar/vocals entry goes too.',
 
   // Streaks, one per category. Any entry in `regions` (minus `skip` actions) makes that game day a practice day.
   // status: shown on the home screen while the current streak is at least `at` practice days. It goes when the streak breaks.
@@ -154,6 +168,8 @@ export const CONFIG = {
     step: 250,
   },
 
+  // BONUS_STREAK: the streak (a key of STREAKS) whose practice days earn the streak bonus.
+  BONUS_STREAK: 'mastery',
   // TODO: amount not decided yet. Added once per day to the first quest entry,
   // from day STREAK_BONUS_FROM_DAY of a streak. The UI hides the bonus line at 0.
   STREAK_BONUS_XP: 0,
