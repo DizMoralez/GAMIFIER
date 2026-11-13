@@ -66,11 +66,15 @@ export function parseBackup(text) {
     if (typeof e.note === 'string') entry.note = e.note;
     if (typeof e.technique === 'string') entry.technique = e.technique;
     if (typeof e.link === 'string') entry.link = e.link;
+    for (const k of ['title', 'rubric', 'ideaId']) if (typeof e[k] === 'string') entry[k] = e[k];
     return entry;
   });
   const claimed = parsed.claimed && typeof parsed.claimed === 'object' ? parsed.claimed : {};
   const clean = { version: VERSION, log, claimed };
   if (Array.isArray(parsed.scholars)) clean.scholars = parsed.scholars.filter(s => typeof s === 'string');
   if (Number.isFinite(parsed.lastBackupAt)) clean.lastBackupAt = parsed.lastBackupAt;
+  // Skills unlocked for good (a fogged skill's UNLOCK button) and the idea being worked on.
+  if (Array.isArray(parsed.unlocked)) clean.unlocked = parsed.unlocked.filter(s => typeof s === 'string');
+  if (typeof parsed.workingOn === 'string') clean.workingOn = parsed.workingOn;
   return clean;
 }

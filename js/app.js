@@ -1,6 +1,7 @@
 import { CONFIG } from './config.js';
 import {
-  backupStatus, findAction, gameDay, questProgress, regionStats, rewardStates, scoreLog, stampDaysAgo, streakCells, streakInfo, techniqueTaken,
+  backupStatus, findAction, gameDay, ideaList, ideaTitleTaken, questProgress, regionStats, rewardStates, rubricList, scoreLog, stampDaysAgo,
+  streakCells, streakInfo, techniqueTaken,
 } from './engine.js';
 import { createStore, parseBackup, toBackupJson } from './storage.js';
 import { spriteSvg } from './sprite.js';
@@ -93,7 +94,9 @@ function backupNudge() {
   })}</section>`;
 }
 
-const openSkills = id => CONFIG.GROUPS[id].skills.filter(k => !CONFIG.REGIONS[k].locked);
+// locked: fogged. An `unlockable` skill opens for good once its UNLOCK button is used (data.unlocked).
+const isLocked = k => !!CONFIG.REGIONS[k].locked && !(data.unlocked || []).includes(k);
+const openSkills = id => CONFIG.GROUPS[id].skills.filter(k => !isLocked(k));
 
 // A group card has no level of its own: each skill shows its level and bar right away.
 function groupCardInner(id, stats) {
@@ -267,13 +270,20 @@ function homeView(_route, stats) {
 }
 
 const xpText = a => (a.choices ? `+${a.perHour / 60}/min` : a.perHour ? `+${a.perHour}/hr` : `+${a.xp}`);
-const actionPick = (id, a) => pick({
-  key: `log-${a.id}-${id}`,
-  attrs: `data-act="log" data-region-id="${id}" data-action="${a.id}"`,
-  label: a.label,
-  sub: a.sub,
-  right: `<span class="pick-xp">${xpText(a)}</span>`,
-});
+// The game day the next entry lands on (today, or the day picked in "Log for").
+const logDay = () => gameDay(stampDaysAgo(Date.now(), backdate), CONFIG);
+// A oncePerDay action already logged that day is shown done and can't be tapped again.
+const doneForDay = (id, a) => a.oncePerDay && data.log.some(e => e.region === id && e.action === a.id && gameDay(e.ts, CONFIG) === logDay());
+const actionPick = (id, a) => {
+  const done = doneForDay(id, a);
+  return pick({
+    key: `log-${a.id}-${id}`,
+    attrs: `data-act="log" data-region-id="${id}" data-action="${a.id}"${done ? ' disabled' : ''}`,
+    label: a.label,
+    sub: done ? a.doneSub || a.sub : a.sub,
+    right: `<span class="pick-xp">${xpText(a)}</span>`,
+  });
+};
 
 // Mastery: every skill is open at once, each with its bar and its actions.
 const combosFor = id => (CONFIG.COMBOS || []).filter(c => c.home === id);
@@ -296,14 +306,15 @@ function groupView(id, stats) {
   const group = CONFIG.GROUPS[id];
   const skills = group.skills.map(k => {
     const region = CONFIG.REGIONS[k];
-    if (region.locked) return '';
+    if (isLocked(k)) return '';
     const open = openFolds.has(k);
     return `<section class="box card card-static skill-card" data-region="${k}">
       <button class="fold" data-act="fold" data-id="${k}" aria-expanded="${open}">${regionCardInner(k, stats)}</button>
       ${open ? `<span class="card-actions">${region.actions.filter(a => !a.hidden).map(a => actionPick(k, a)).join('')}</span>` : ''}
     </section>`;
   }).join('');
-  const locked = group.skills.filter(k => CONFIG.REGIONS[k].locked);
+  const locked = group.skills.filter(k => isLocked(k) && !CONFIG.REGIONS[k].unlockable);
+  const unlockable = group.skills.filter(k => isLocked(k) && CONFIG.REGIONS[k].unlockable);
   return `
     ${backButton()}
     <section class="box group-head" data-region="${id}"><h1 class="title">${esc(group.name)}</h1></section>
@@ -314,6 +325,9 @@ function groupView(id, stats) {
     ${locked.length ? `<section class="box fogged locked-line">
       <span class="pick-label">${locked.map(k => esc(CONFIG.REGIONS[k].skill)).join(' · ')}</span>
       <span class="fog-tag">LOCKED</span></section>` : ''}
+    ${unlockable.map(k => `<section class="box menu fogged">${pick({
+      key: `unlock-${k}`, attrs: `data-act="unlock" data-id="${esc(k)}"`, label: `UNLOCK ${CONFIG.REGIONS[k].name}`,
+      sub: 'Opens for good', right: '<span class="fog-tag">LOCKED</span>' })}</section>`).join('')}
     ${questFor(id).map(questPanel).join('')}`;
 }
 
@@ -327,9 +341,45 @@ function regionView(id, stats) {
     ${loggable ? dayPicker() : ''}
     <section class="box menu">${id === CONFIG.ROSTER_REGION ? pick({
       key: 'nav-scholars', attrs: 'data-act="go" data-to="scholars"', label: 'Scholars',
-      sub: 'Roster, recruit, remove', right: `<span class="pick-xp">${scholars().length}</span>` }) : ''}${region.actions.filter(a => !a.hidden).map(a => actionPick(id, a)).join('')}</section>
+      sub: 'Roster, recruit, remove', right: `<span class="pick-xp">${scholars().length}</span>` }) : ''}${region.actions.filter(a => !a.hidden).map(a => actionPick(id, a) + (a.idea ? workingOnPick(id) : '')).join('')}</section>
+    ${region.ideas ? ideasPanel(id) : ''}
     ${questFor(id).map(questPanel).join('')}
     ${streakPanel(id)}`;
+}
+
+// ----- ideas pipeline (TikTok Studio) -----
+
+let showFulfilled = false;
+// The idea being worked on, while it is still open. Record, edit and post attach to it.
+const currentIdea = id => ideaList(data.log, CONFIG, id).find(i => i.id === data.workingOn && !i.fulfilled) || null;
+
+const workingOnPick = id => {
+  const idea = currentIdea(id);
+  return pick({
+    key: `choose-${id}`, attrs: `data-act="chooseIdea" data-id="${esc(id)}"`, label: 'Choose idea',
+    sub: `Working on: ${idea ? idea.title : 'none'}`,
+  });
+};
+
+const ideaRow = (id, i) => `<div class="idea-row${i.id === data.workingOn && !i.fulfilled ? ' current' : ''}" data-region="${esc(id)}">
+    <div class="entry-main">
+      <div class="entry-label">${esc(i.title)}</div>
+      ${i.rubric ? `<div class="dim">${esc(i.rubric)}</div>` : ''}
+    </div>
+    <span class="rep" aria-label="${i.pips.filter(p => p.done).map(p => p.letter).join(' ') || 'nothing yet'}">${
+      i.pips.map(p => `<span class="rep-pip${p.done ? ' done' : ''}">${p.letter}</span>`).join('')}</span>
+  </div>`;
+
+function ideasPanel(id) {
+  const list = ideaList(data.log, CONFIG, id);
+  const open = list.filter(i => !i.fulfilled);
+  const done = list.filter(i => i.fulfilled);
+  return `<section class="box ideas" data-region="${esc(id)}">
+    <h2 class="title">IDEAS · ${open.length}</h2>
+    <div class="idea-list">${open.map(i => ideaRow(id, i)).join('') || '<p class="dim">No open ideas. Tap New idea.</p>'}</div>
+    <button class="action" data-act="toggleFulfilled" aria-expanded="${showFulfilled}">${ARROW}FULFILLED IDEAS · ${done.length}</button>
+    ${showFulfilled ? `<div class="idea-list">${done.slice().reverse().map(i => ideaRow(id, i)).join('') || '<p class="dim">None yet.</p>'}</div>` : ''}
+  </section>`;
 }
 
 function formatWhen(ts) {
@@ -348,11 +398,14 @@ const entryLabel = e => {
 
 function historyView() {
   const scores = scoreLog(data.log, CONFIG);
+  const ideaTitles = new Map(data.log.filter(e => e.title).map(e => [e.id, e.title]));
   const rows = [...data.log].sort((a, b) => b.ts - a.ts).map(e => `
     <div class="entry" data-region="${esc(e.region)}">
       <div class="entry-main">
         <div class="entry-label">${esc(entryLabel(e))}</div>
         ${e.technique ? `<div class="dim">${esc(techLabel(e))}: ${esc(e.technique)}</div>` : ''}
+        ${e.title ? `<div class="dim">Idea: ${esc(e.title)}</div>` : ''}
+        ${e.ideaId && ideaTitles.has(e.ideaId) ? `<div class="dim">For: ${esc(ideaTitles.get(e.ideaId))}</div>` : ''}
         ${e.note ? `<div class="dim">"${esc(e.note)}"</div>` : ''}
         <div class="dim num">${esc(formatWhen(e.ts))}${e.minutes ? ` · ${e.minutes} min` : ''}</div>
       </div>
@@ -498,9 +551,13 @@ function commit(change) {
 function logEntry(regionId, actionId, extra = {}) {
   const action = findAction(CONFIG, regionId, actionId);
   const before = regionStats(data.log, CONFIG, Date.now())[regionId];
-  const entry = { id: uid(), region: regionId, action: actionId, ts: stampDaysAgo(Date.now(), backdate), ...extra };
+  const entry = { id: uid(), region: regionId, action: actionId, ts: stampDaysAgo(Date.now(), backdate), ...stageExtra(regionId, action), ...extra };
   const clearedBefore = new Set(finishedQuests().map(q => q.id));
-  if (!commit(d => { d.log.push(entry); return d; })) return;
+  if (!commit(d => {
+    d.log.push(entry);
+    if (action.fulfils && entry.ideaId) delete d.workingOn;   // posted: the idea is fulfilled, nothing is selected
+    return d;
+  })) return;
 
   const after = render()[regionId];
   const earned = scoreLog(data.log, CONFIG).get(entry.id);
@@ -509,6 +566,12 @@ function logEntry(regionId, actionId, extra = {}) {
   if (after.level > before.level) showLevelUp(regionId, after.level);
   else animateBar(regionId, (before.into / before.needed) * 100);
 }
+
+// A stage action (record, edit, post) belongs to the idea being worked on, if there is one.
+const stageExtra = (regionId, action) => {
+  const idea = action.stage && currentIdea(regionId);
+  return idea ? { ideaId: idea.id } : {};
+};
 
 // ----- dialogs -----
 
@@ -571,7 +634,7 @@ function openTechniqueDialog(regionId, action, name = '', note = '') {
         $('#dialog-error').textContent = `Enter a ${noun} name.`;
         return;
       }
-      if (techniqueTaken(data.log, CONFIG, technique, regionId)) {
+      if (techniqueTaken(data.log, CONFIG, technique, regionId, action.id)) {
         if (!action.fallback) {
           $('#dialog-error').textContent = `"${technique}" is already logged. Each ${noun} pays once.`;
           return;
@@ -670,6 +733,77 @@ function startTimer(regionId, action) {
 
 // Optional start and end times, for sessions logged late (a dead phone, a missed timer).
 // Filled in, they replace the minutes, and the entry is dated at the end time.
+// New idea: a title (unique, any case) and an optional rubric, suggested from earlier ones.
+function openIdeaDialog(regionId, action) {
+  openDialog(`
+    <h2 class="title">${esc(action.label)}</h2>
+    <p class="dim num">+${action.xp} XP</p>
+    <label>Title <input id="idea-title" maxlength="80" autocomplete="off" autofocus></label>
+    <label>Rubric (optional) <input id="idea-rubric" maxlength="40" autocomplete="off" list="rubrics"></label>
+    <datalist id="rubrics">${rubricList(data.log).map(r => `<option value="${esc(r)}">`).join('')}</datalist>
+    <p class="error" id="dialog-error"></p>
+    <div class="stack">
+      <button type="submit" class="action" data-dialog="submit">${ARROW}ADD IDEA</button>
+      ${CANCEL}
+    </div>`, {
+    submit() {
+      const title = $('#idea-title').value.trim().replace(/\s+/g, ' ');
+      const rubric = $('#idea-rubric').value.trim().replace(/\s+/g, ' ');
+      if (!title) { $('#dialog-error').textContent = 'Enter a title.'; return; }
+      if (ideaTitleTaken(data.log, CONFIG, regionId, title)) { $('#dialog-error').textContent = `"${title}" is already an idea.`; return; }
+      closeDialog();
+      logEntry(regionId, action.id, { title, ...(rubric ? { rubric } : {}) });
+    },
+    cancel: closeDialog,
+  });
+}
+
+function openChooseIdeaDialog(regionId) {
+  const open = ideaList(data.log, CONFIG, regionId).filter(i => !i.fulfilled);
+  const set = value => () => {
+    closeDialog();
+    if (commit(d => { if (value) d.workingOn = value; else delete d.workingOn; return d; })) render();
+  };
+  const handlers = { none: set(null), cancel: closeDialog };
+  const buttons = open.map((i, n) => {
+    handlers[`i${n}`] = set(i.id);
+    return `<button type="button" class="action choice" data-dialog="i${n}">${ARROW}<span>${esc(i.title)}</span></button>`;
+  }).join('');
+  openDialog(`
+    <h2 class="title">Choose idea</h2>
+    <p class="dim">Record, edit and post mark this idea. Posting fulfils it.</p>
+    <div class="stack">${buttons}${dialogButton('none', 'NONE')}</div>
+    <div class="stack">${CANCEL}</div>`, handlers);
+}
+
+// Record a video: which skill it features. A featured skill also gets its bonus entry, linked to the record
+// entry so undo and delete take both.
+function openFeatureDialog(regionId, action) {
+  const f = action.feature;
+  const bonus = r => findAction(CONFIG, r, f.action);
+  const handlers = { cancel: closeDialog, none() { closeDialog(); logEntry(regionId, action.id); } };
+  const buttons = f.regions.map(r => {
+    handlers[r] = () => { closeDialog(); logFeatured(regionId, action, r); };
+    return `<button type="button" class="action choice" data-dialog="${esc(r)}">${ARROW}<span>${esc(CONFIG.REGIONS[r].name)}</span><span class="choice-xp">+${bonus(r).xp} XP</span></button>`;
+  }).join('');
+  openDialog(`
+    <h2 class="title">${esc(action.label)}</h2>
+    <p class="dim num">+${action.xp} XP</p>
+    <p class="dim">Does the video feature a skill? That skill gets XP too.</p>
+    <div class="stack">${dialogButton('none', 'NO SKILL')}${buttons}</div>
+    <div class="stack">${CANCEL}</div>`, handlers);
+}
+
+function logFeatured(regionId, action, featured) {
+  const ts = stampDaysAgo(Date.now(), backdate);
+  const link = uid();
+  const entries = [
+    { id: uid(), region: regionId, action: action.id, ts, link, ...stageExtra(regionId, action) },
+    { id: uid(), region: featured, action: action.feature.action, ts, link },
+  ];
+  logGroup(entries, `${action.label} + ${findAction(CONFIG, featured, action.feature.action).label}`, ts);
+}
+
 const timeFields = () => `<p class="dim when-hint">Forgot the timer? Set the times instead. The end is when it finished.</p>
   <div class="when">
     <label>Start <input id="t-start" type="time"></label>
@@ -677,7 +811,7 @@ const timeFields = () => `<p class="dim when-hint">Forgot the timer? Set the tim
   </div>`;
 
 // null when both are blank, { error } when unusable, otherwise { minutes, ts } (ts = the end time).
-function readTimeRange(min) {
+function readTimeRange(min, max = 720) {
   const s = $('#t-start').value;
   const e = $('#t-end').value;
   if (!s && !e) return null;
@@ -691,7 +825,7 @@ function readTimeRange(min) {
   if (start.getTime() >= end.getTime()) start.setDate(start.getDate() - 1); // crossed midnight
   const minutes = Math.round((end.getTime() - start.getTime()) / 60000);
   if (minutes < min) return { error: `That is under the minimum of ${min} min.` };
-  if (minutes > 720) return { error: 'That is over 12 hours. Check the times.' };
+  if (minutes > max) return { error: `That is over ${max / 60} hours. Check the times.` };
   return { minutes, ts: Math.min(end.getTime(), Date.now()) };
 }
 
@@ -775,11 +909,11 @@ function previewXp(parts, minutes) {
 }
 
 function openStepperDialog({ title, sub, stepper, preview, onLog }) {
-  const max = 720;
-  let minutes = stepper.min;
+  const max = stepper.max || 720;
+  let minutes = stepper.start || stepper.min;
   const show = m => (stepper.unit === 'hours' ? `${m / 60} h` : `${m} min`);
   const refresh = () => {
-    const range = readTimeRange(stepper.min);
+    const range = readTimeRange(stepper.min, max);
     const timed = range && !range.error;
     $('#step-value').textContent = timed ? `${range.minutes} min` : show(minutes);
     $('#step-xp').textContent = `+${preview(timed ? range.minutes : minutes)} XP`;
@@ -804,7 +938,7 @@ function openStepperDialog({ title, sub, stepper, preview, onLog }) {
     plus() { minutes = Math.min(max, minutes + stepper.step); refresh(); },
     submit() {
       const extra = noteValue();
-      const range = readTimeRange(stepper.min);
+      const range = readTimeRange(stepper.min, max);
       if (range && range.error) {
         $('#dialog-error').textContent = range.error;
         return;
@@ -843,14 +977,19 @@ function openComboDialog(combo) {
 function logCombo(combo, minutes, extra) {
   const ts = stampDaysAgo(Date.now(), backdate);
   const link = uid();
-  const regions = combo.writes.map(w => w.region);
-  const before = regionStats(data.log, CONFIG, ts);
   const entries = combo.writes.map(w => ({ id: uid(), region: w.region, action: w.action, ts, minutes, link, ...extra }));
+  logGroup(entries, combo.label, ts);
+}
+
+// Logs linked entries as one change: one toast, one undo.
+function logGroup(entries, label, ts) {
+  const regions = entries.map(e => e.region);
+  const before = regionStats(data.log, CONFIG, ts);
   if (!commit(d => { d.log.push(...entries); return d; })) return;
   const after = render();
   const scores = scoreLog(data.log, CONFIG);
   const earned = entries.reduce((sum, e) => sum + scores.get(e.id), 0);
-  toast(`+${earned} XP: ${combo.label}`, entries[0].id);
+  toast(`+${earned} XP: ${label}`, entries[0].id);
   const up = regions.find(r => after[r].level > before[r].level);
   if (up) showLevelUp(up, after[up].level);
   else regions.forEach(r => animateBar(r, (before[r].into / before[r].needed) * 100));
@@ -917,7 +1056,8 @@ function syncOut(before, after) {
     else enqueue('del', e.id);
   }
   if (cloud && (JSON.stringify(before.claimed) !== JSON.stringify(after.claimed) || before.lastBackupAt !== after.lastBackupAt
-      || JSON.stringify(before.scholars) !== JSON.stringify(after.scholars))) {
+      || JSON.stringify(before.scholars) !== JSON.stringify(after.scholars)
+      || JSON.stringify(before.unlocked) !== JSON.stringify(after.unlocked) || before.workingOn !== after.workingOn)) {
     cloudWrite(c => c.doc('meta/state').set(metaDoc(after)), () => {});
   }
 }
@@ -945,7 +1085,14 @@ function adoptCloudLog(docs) {
   store.save(data);
 }
 
-const metaDoc = d => ({ seeded: true, claimed: d.claimed, lastBackupAt: d.lastBackupAt || null, ...(CONFIG.ROSTER_REGION ? { scholars: Array.isArray(d.scholars) ? d.scholars : CONFIG.SCHOLARS } : {}) });
+const hasUnlocks = Object.values(CONFIG.REGIONS).some(r => r.unlockable);
+const hasIdeas = Object.values(CONFIG.REGIONS).some(r => r.ideas);
+const metaDoc = d => ({
+  seeded: true, claimed: d.claimed, lastBackupAt: d.lastBackupAt || null,
+  ...(CONFIG.ROSTER_REGION ? { scholars: Array.isArray(d.scholars) ? d.scholars : CONFIG.SCHOLARS } : {}),
+  ...(hasUnlocks ? { unlocked: d.unlocked || [] } : {}),
+  ...(hasIdeas ? { workingOn: d.workingOn || null } : {}),
+});
 
 let subscribed = false;
 async function startSync() {
@@ -977,6 +1124,8 @@ async function startSync() {
         if (!m) return;
         data = { ...data, claimed: m.claimed || {} };
         if (Array.isArray(m.scholars)) data.scholars = m.scholars;
+        if (Array.isArray(m.unlocked)) data.unlocked = m.unlocked;
+        if (typeof m.workingOn === 'string') data.workingOn = m.workingOn; else delete data.workingOn;
         if (Number.isFinite(m.lastBackupAt)) data.lastBackupAt = m.lastBackupAt; else delete data.lastBackupAt;
         store.save(data);
         render();
@@ -1071,7 +1220,11 @@ const actions = {
   log(el) {
     const regionId = el.dataset.regionId;
     const action = findAction(CONFIG, regionId, el.dataset.action);
-    if (action.choices) {
+    if (action.idea) {
+      openIdeaDialog(regionId, action);
+    } else if (action.feature) {
+      openFeatureDialog(regionId, action);
+    } else if (action.choices) {
       openChoiceDialog(regionId, action);
     } else if (action.stepper) {
       openActionStepper(regionId, action);
@@ -1167,6 +1320,20 @@ const actions = {
     openConfirm('Remove Scholar?', `${name} leaves the roster. XP already earned stays.`, 'YES, REMOVE', () => {
       if (commit(d => { d.scholars = scholars().filter((_, j) => j !== i); return d; })) render();
     });
+  },
+  unlock(el) {
+    const k = el.dataset.id;
+    const name = CONFIG.REGIONS[k].name;
+    openConfirm(`Unlock ${name}?`, `${name} opens for good, with its own level.`, 'YES, UNLOCK', () => {
+      if (commit(d => { d.unlocked = [...(d.unlocked || []), k]; return d; })) render();
+    });
+  },
+  chooseIdea(el) {
+    openChooseIdeaDialog(el.dataset.id);
+  },
+  toggleFulfilled() {
+    showFulfilled = !showFulfilled;
+    render();
   },
   combo(el) {
     openComboDialog(CONFIG.COMBOS.find(c => c.id === el.dataset.id));

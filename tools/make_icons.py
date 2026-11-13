@@ -1,6 +1,9 @@
 #!/usr/bin/env python3
-"""Draws the app icons from js/sprite.js. Run from anywhere: python3 tools/make_icons.py"""
+"""Draws the app icons from a player's portrait. Run from anywhere:
+python3 tools/make_icons.py            YANCHI, from js/sprite.js, into icons/
+python3 tools/make_icons.py mariam     MARIAM, from players/mariam/portrait.svg (read, never changed), into players/mariam/icons/"""
 import re
+import sys
 import struct
 import zlib
 from pathlib import Path
@@ -35,7 +38,29 @@ def render(rows, colors, size, scale):
             + chunk(b'IDAT', zlib.compress(bytes(raw), 9)) + chunk(b'IEND', b''))
 
 
+def svg_grid(path):
+    """Rows and palette from a pixel SVG made of 1-pixel-high <rect>s."""
+    src = path.read_text()
+    w, h = map(int, re.search(r'viewBox="0 0 (\d+) (\d+)"', src).groups())
+    grid = [['.'] * w for _ in range(h)]
+    colors, keys = {}, {}
+    for x, y, rw, rh, fill in re.findall(r'<rect x="(\d+)" y="(\d+)" width="(\d+)" height="(\d+)" fill="#([0-9a-fA-F]{6})"/>', src):
+        key = keys.setdefault(fill.lower(), chr(0x100 + len(keys)))
+        colors[key] = fill.lower()
+        for yy in range(int(y), int(y) + int(rh)):
+            for xx in range(int(x), int(x) + int(rw)):
+                grid[yy][xx] = key
+    return [''.join(r) for r in grid], colors
+
+
 def main():
+    if sys.argv[1:] == ['mariam']:
+        rows, colors = svg_grid(ROOT / 'players' / 'mariam' / 'portrait.svg')
+        out = ROOT / 'players' / 'mariam' / 'icons'
+        out.mkdir(exist_ok=True)
+        for size, scale in SIZES.items():
+            (out / f'icon-{size}.png').write_bytes(render(rows, colors, size, scale))
+        return
     source = (ROOT / 'js' / 'sprite.js').read_text()
     rows = re.findall(r"^  '([.a-zA-Z]+)',$", source, re.M)
     colors = dict(re.findall(r"^  (\w): '#([0-9a-f]{6})',", source, re.M))

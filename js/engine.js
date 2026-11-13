@@ -226,20 +226,37 @@ export function entryXp(action, entry) {
   return Math.round(action.perHour * Math.max(0, entry.minutes || 0) / 60);
 }
 
+// The boost that covers a skill: a boost action (warm-up) in `source` boosts the skills in `boost.regions`
+// (just its own skill when that is not set).
+export function boostFor(cfg, regionId) {
+  for (const [source, region] of Object.entries(cfg.REGIONS)) {
+    const action = region.actions.find(a => a.boost);
+    if (action && (action.boost.regions || [source]).includes(regionId)) return { ...action.boost, source };
+  }
+  return null;
+}
+
 // Returns Map(entry id -> XP). Entries the config no longer knows score 0.
 export function scoreLog(log, cfg) {
   const days = questDays(log, cfg);
   const bonusPaid = new Set();
   const warmed = new Set();
+  const onceDone = new Set();
   const scores = new Map();
   for (const e of [...log].sort((a, b) => a.ts - b.ts)) {
     const action = findAction(cfg, e.region, e.action);
     let xp = action ? entryXp(action, e) : 0;
-    // Warm-up boost: a skill's boost action, logged earlier the same game day, multiplies later XP.
-    const warmKey = `${e.region}|${gameDay(e.ts, cfg)}`;
-    const boost = (cfg.REGIONS[e.region]?.actions.find(a => a.boost) || {}).boost;
-    if (action && boost && boost.on.includes(action.id) && warmed.has(warmKey)) xp = Math.round(xp * boost.multiplier);
-    if (action && action.boost) warmed.add(warmKey);
+    const day = gameDay(e.ts, cfg);
+    // oncePerDay: only the first one of a game day pays.
+    if (action && action.oncePerDay) {
+      const key = `${e.region}|${e.action}|${day}`;
+      if (onceDone.has(key)) xp = 0;
+      onceDone.add(key);
+    }
+    // Warm-up boost: a boost action, logged earlier the same game day, multiplies later XP in the skills it covers.
+    const boost = boostFor(cfg, e.region);
+    if (action && boost && boost.on.includes(action.id) && warmed.has(`${boost.source}|${day}`)) xp = Math.round(xp * boost.multiplier);
+    if (action && action.boost) warmed.add(`${e.region}|${day}`);
     if (cfg.STREAK_BONUS_XP > 0 && inStreak(cfg, e)) {
       const day = gameDay(e.ts, cfg);
       if (!bonusPaid.has(day)) {
@@ -281,13 +298,47 @@ export const techniqueKey = name => String(name).trim().replace(/\s+/g, ' ').toL
 
 // Only entries that earned the "new technique" XP claim a name, so deleting one frees it.
 // With `region`, only names claimed in that skill count (a song and a meditation technique can share a name).
-export function techniqueTaken(log, cfg, name, region) {
+// With `actionId` too, only that action's names (a riff and a song can share a name).
+export function techniqueTaken(log, cfg, name, region, actionId) {
   const key = techniqueKey(name);
   return log.some(e => {
     if (region && e.region !== region) return false;
+    if (actionId && e.action !== actionId) return false;
     const action = findAction(cfg, e.region, e.action);
     return action && action.technique && techniqueKey(e.technique || '') === key;
   });
+}
+
+// ----- ideas (a pipeline of stages tied to an idea: record, edit, post) -----
+// The idea action has `idea: true` and stores `title` (and an optional `rubric`) on its entry.
+// Stage actions have `stage` (a letter for the pips) and store the idea's entry id as `ideaId`.
+// An idea is fulfilled once an entry of a `fulfils` action points at it.
+
+export function ideaList(log, cfg, regionId) {
+  const actions = cfg.REGIONS[regionId].actions;
+  const ideaIds = new Set(actions.filter(a => a.idea).map(a => a.id));
+  const stages = actions.filter(a => a.stage);
+  return log.filter(e => e.region === regionId && ideaIds.has(e.action) && e.title)
+    .sort((a, b) => a.ts - b.ts)
+    .map(idea => {
+      const linked = log.filter(e => e.ideaId === idea.id);
+      const has = a => linked.some(e => e.action === a.id);
+      return {
+        id: idea.id, title: idea.title, rubric: idea.rubric || '', ts: idea.ts,
+        pips: stages.map(a => ({ letter: a.stage, done: has(a) })),
+        fulfilled: stages.some(a => a.fulfils && has(a)),
+      };
+    });
+}
+
+export const ideaTitleTaken = (log, cfg, regionId, title) => ideaList(log, cfg, regionId)
+  .some(i => techniqueKey(i.title) === techniqueKey(title));
+
+// Rubrics used before, for autocomplete. Case-insensitive, first spelling wins.
+export function rubricList(log) {
+  const seen = new Map();
+  for (const e of log) if (e.rubric && !seen.has(techniqueKey(e.rubric))) seen.set(techniqueKey(e.rubric), e.rubric);
+  return [...seen.values()];
 }
 
 // ----- backup -----

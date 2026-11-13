@@ -3,8 +3,10 @@ import { CONFIG } from '../js/config.js';
 import {
   levelCost, levelFromXp, xpToReach, dayNumber, questDays, currentStreak, longestStreak,
   questWeek, scoreLog, regionStats, techniqueTaken, rewardStates, backupStatus, questProgress,
-  streakInfo, streakCells, longestRun, stampDaysAgo, gameDay,
+  streakInfo, streakCells, longestRun, streakDays, stampDaysAgo, gameDay, ideaList, ideaTitleTaken, rubricList,
 } from '../js/engine.js';
+import { CONFIG as M } from '../players/mariam/config.js';
+import { spriteSvg as mariamPortrait } from '../players/mariam/sprite.js';
 import { createStore, parseBackup, toBackupJson } from '../js/storage.js';
 
 const tests = [];
@@ -548,6 +550,146 @@ test('nudge: due only with entries newer than an old backup', () => {
   eq(status(runsOn(0, 5), at(1), at(7)).due, false);
   eq(status(runsOn(0, 5), at(1), at(8)).due, true);
   eq(status(runsOn(0, 5), at(1), at(1) + 7 * DAY).daysAgo, 7);
+});
+
+// ===== MARIAM (players/mariam/config.js) =====
+
+// SHA-256 of an ASCII string, so the portrait guard runs in jsc and the browser alike.
+function sha256(text) {
+  const K = [0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4, 0xab1c5ed5, 0xd807aa98, 0x12835b01, 0x243185be, 0x550c7dc3,
+    0x72be5d74, 0x80deb1fe, 0x9bdc06a7, 0xc19bf174, 0xe49b69c1, 0xefbe4786, 0x0fc19dc6, 0x240ca1cc, 0x2de92c6f, 0x4a7484aa, 0x5cb0a9dc, 0x76f988da,
+    0x983e5152, 0xa831c66d, 0xb00327c8, 0xbf597fc7, 0xc6e00bf3, 0xd5a79147, 0x06ca6351, 0x14292967, 0x27b70a85, 0x2e1b2138, 0x4d2c6dfc, 0x53380d13,
+    0x650a7354, 0x766a0abb, 0x81c2c92e, 0x92722c85, 0xa2bfe8a1, 0xa81a664b, 0xc24b8b70, 0xc76c51a3, 0xd192e819, 0xd6990624, 0xf40e3585, 0x106aa070,
+    0x19a4c116, 0x1e376c08, 0x2748774c, 0x34b0bcb5, 0x391c0cb3, 0x4ed8aa4a, 0x5b9cca4f, 0x682e6ff3, 0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208,
+    0x90befffa, 0xa4506ceb, 0xbef9a3f7, 0xc67178f2];
+  const H = [0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a, 0x510e527f, 0x9b05688c, 0x1f83d9ab, 0x5be0cd19];
+  const bytes = [...text].map(c => c.charCodeAt(0));
+  const bits = bytes.length * 8;
+  bytes.push(0x80);
+  while (bytes.length % 64 !== 56) bytes.push(0);
+  for (let i = 7; i >= 0; i--) bytes.push(i > 3 ? 0 : (bits >>> (i * 8)) & 0xff);
+  const rotr = (x, n) => (x >>> n) | (x << (32 - n));
+  for (let o = 0; o < bytes.length; o += 64) {
+    const w = [];
+    for (let i = 0; i < 16; i++) w[i] = (bytes[o + i * 4] << 24) | (bytes[o + i * 4 + 1] << 16) | (bytes[o + i * 4 + 2] << 8) | bytes[o + i * 4 + 3];
+    for (let i = 16; i < 64; i++) {
+      const s0 = rotr(w[i - 15], 7) ^ rotr(w[i - 15], 18) ^ (w[i - 15] >>> 3);
+      const s1 = rotr(w[i - 2], 17) ^ rotr(w[i - 2], 19) ^ (w[i - 2] >>> 10);
+      w[i] = (w[i - 16] + s0 + w[i - 7] + s1) | 0;
+    }
+    let [a, b, c, d, e, f, g, h] = H;
+    for (let i = 0; i < 64; i++) {
+      const t1 = (h + (rotr(e, 6) ^ rotr(e, 11) ^ rotr(e, 25)) + ((e & f) ^ (~e & g)) + K[i] + w[i]) | 0;
+      const t2 = ((rotr(a, 2) ^ rotr(a, 13) ^ rotr(a, 22)) + ((a & b) ^ (a & c) ^ (b & c))) | 0;
+      [h, g, f, e, d, c, b, a] = [g, f, e, (d + t1) | 0, c, b, a, (t1 + t2) | 0];
+    }
+    [a, b, c, d, e, f, g, h].forEach((v, i) => { H[i] = (H[i] + v) | 0; });
+  }
+  return H.map(v => (v >>> 0).toString(16).padStart(8, '0')).join('');
+}
+
+const mXp = log => [...scoreLog(log, M).values()];
+const mTotal = log => mXp(log).reduce((a, b) => a + b, 0);
+const posts = (...ns) => ns.map(n => entry('studio', 'post', at(n)));
+
+test('mariam portrait: byte-identical to the approved reference/mariam_avatar.svg (only Yannis can change it)', () => {
+  eq(sha256('abc'), 'ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad');
+  eq(sha256(mariamPortrait()), 'cc9863ae4a8cf3081664836acb0a4542e01cd9917bf4e701c308bca33a589d13');
+  eq((mariamPortrait().match(/<rect /g) || []).length, 213);
+});
+
+test('mariam xp: every action pays its amount', () => {
+  const cases = [['vocals', 'warmup', 25], ['vocals', 'setlist', 50], ['vocals', 'song', 100], ['vocals', 'featured', 50],
+    ['violin', 'setlist', 50], ['violin', 'riff', 75], ['violin', 'song', 150], ['violin', 'featured', 50],
+    ['bass', 'setlist', 50], ['bass', 'song', 100],
+    ['studio', 'idea', 10], ['studio', 'record', 50], ['studio', 'post', 100]];
+  for (const [region, action, xp] of cases) eq([region, action, mTotal([entry(region, action, at(0))])], [region, action, xp]);
+  for (const r of ['vocals', 'violin', 'bass']) eq(mTotal([entry(r, 'practice', at(0), { minutes: 45 })]), 45);
+  eq(mTotal([entry('studio', 'edit', at(0), { minutes: 45 })]), 90);
+  eq(mTotal([entry('vocals', 'band', at(0), { minutes: 120 })]), 300);
+  eq(M.REGIONS.studio.actions.find(a => a.id === 'edit').dailyCapMin, undefined);   // no daily edit cap (Yannis, Nov 13)
+});
+
+test('mariam boost: a vocal warm-up gives x1.2 to practice, setlist and band in vocals, violin and bass that day', () => {
+  const log = [entry('vocals', 'warmup', at(0, 9)), entry('violin', 'practice', at(0, 10), { minutes: 60 }),
+    entry('bass', 'setlist', at(0, 11)), entry('vocals', 'setlist', at(0, 12)), entry('vocals', 'band', at(0, 13), { minutes: 60 })];
+  eq(mXp(log), [25, 72, 60, 60, 180]);
+});
+
+test('mariam boost: not before the warm-up, not the next day, not on songs, riffs, featured or studio; no stacking', () => {
+  eq(mXp([entry('violin', 'practice', at(0, 8), { minutes: 60 }), entry('vocals', 'warmup', at(0, 9))]), [60, 25]);
+  eq(mXp([entry('vocals', 'warmup', at(0, 9)), entry('violin', 'setlist', at(1, 9))]), [25, 50]);
+  eq(mXp([entry('vocals', 'warmup', at(0, 9)), entry('violin', 'song', at(0, 10), { technique: 'A' }),
+    entry('violin', 'riff', at(0, 11), { technique: 'B' }), entry('violin', 'featured', at(0, 12)), entry('studio', 'edit', at(0, 13), { minutes: 60 })]),
+  [25, 150, 75, 50, 120]);
+  eq(mXp([entry('vocals', 'warmup', at(0, 9)), entry('vocals', 'warmup', at(0, 10)), entry('violin', 'setlist', at(0, 11))]), [25, 0, 60]);
+});
+
+test('mariam boost: GAMIFIER keeps its vocals-only warm-up', () => {
+  eq(totalXp([entry('vocals', 'warmup', at(0, 9)), entry('guitar', 'practice', at(0, 10), { minutes: 60 })]), 85);
+});
+
+test('mariam mastery: once per name, riffs and songs apart, per skill', () => {
+  const log = [entry('violin', 'riff', at(0), { technique: 'Intro' })];
+  eq(techniqueTaken(log, M, 'intro ', 'violin', 'riff'), true);
+  eq(techniqueTaken(log, M, 'Intro', 'violin', 'song'), false);
+  eq(techniqueTaken(log, M, 'Intro', 'vocals', 'riff'), false);
+});
+
+test('mariam ideas: pips R/E/P follow the linked entries, posting fulfils', () => {
+  const idea = entry('studio', 'idea', at(0), { title: 'Duet', rubric: 'Covers' });
+  const log = [idea, entry('studio', 'idea', at(0), { title: 'Vlog' }), entry('studio', 'record', at(1), { ideaId: idea.id })];
+  const pipsOf = l => ideaList(l, M, 'studio').map(i => [i.title, i.pips.map(p => p.letter + (p.done ? '+' : '-')).join(''), i.fulfilled]);
+  eq(pipsOf(log), [['Duet', 'R+E-P-', false], ['Vlog', 'R-E-P-', false]]);
+  const posted = [...log, entry('studio', 'edit', at(1), { minutes: 30, ideaId: idea.id }), entry('studio', 'post', at(2), { ideaId: idea.id })];
+  eq(pipsOf(posted)[0], ['Duet', 'R+E+P+', true]);
+  eq(ideaTitleTaken(log, M, 'studio', ' duet'), true);
+  eq(ideaTitleTaken(log, M, 'studio', 'Dance'), false);
+  eq(rubricList([...log, entry('studio', 'idea', at(3), { title: 'X', rubric: 'covers' })]), ['Covers']);
+  eq(mTotal(posted.slice(2)), 50 + 60 + 100);   // a post with or without an idea pays the same
+});
+
+test('mariam streaks: music skips the warm-up, counts violin and bass; TikTok counts only posts', () => {
+  const music = log => [...streakDays(log, M, 'music')].length;
+  eq(music([entry('vocals', 'warmup', at(0))]), 0);
+  eq(music([entry('violin', 'setlist', at(0)), entry('bass', 'setlist', at(1))]), 2);
+  const tiktok = log => streakInfo(log, M, 'studio', at(2)).run;
+  eq(tiktok([entry('studio', 'idea', at(0), { title: 'a' }), entry('studio', 'record', at(1)), entry('studio', 'edit', at(2), { minutes: 15 })]), 0);
+  eq(tiktok(posts(0, 1, 2)), 3);
+});
+
+test('mariam shield: one missed post day is covered, a second one inside 7 days breaks it', () => {
+  eq(streakInfo(posts(0, 1, 3, 4), M, 'studio', at(4)).run, 4);
+  eq(streakInfo(posts(0, 1, 3, 5), M, 'studio', at(5)).run, 1);
+  eq(streakInfo(posts(0, 1, 2, 3, 4, 5, 6), M, 'music', at(6)).statusActive, false);
+});
+
+test('mariam quests: Back Online is done from day one and grants PRIME TIME', () => {
+  const q = M.QUESTS.find(x => x.id === 'backOnline');
+  eq(questProgress(q, [], M, at(0)).complete, true);
+  eq(q.grantsTitle, 'Prime Time');
+});
+
+test('mariam quests: Ride the Wave needs 7 post days, a rest day bridges, +500 XP once to Studio', () => {
+  const q = M.QUESTS.find(x => x.id === 'rideTheWave');
+  eq(questProgress(q, posts(0, 1, 2, 3, 4, 5), M, at(5)).complete, false);
+  eq(questProgress(q, posts(0, 1, 2, 4, 5, 6, 7), M, at(7)).complete, true);   // 7 post days over 8 calendar days
+  const seven = posts(0, 1, 2, 3, 4, 5, 6);
+  eq(regionStats(seven, M, at(6)).studio.total, 700 + 500);
+  eq(regionStats([...seven, ...posts(7, 8, 9, 10, 11, 12, 13)], M, at(13)).studio.total, 1400 + 500);
+  eq(regionStats(seven.slice(1), M, at(6)).studio.total, 600);
+});
+
+test('mariam rollover: a 2 am post counts for the day before', () => {
+  eq(gameDay(at(1, 2), M), dayOf(0));
+  eq(gameDay(at(1, 4), M), dayOf(1));
+});
+
+test('mariam backup: ideas, idea links, unlocked skills and the working idea survive export and import', () => {
+  const data = { version: 1,
+    log: [{ id: 'a', region: 'studio', action: 'idea', ts: 1, title: 'Duet', rubric: 'Covers' }, { id: 'b', region: 'studio', action: 'post', ts: 2, ideaId: 'a' }],
+    claimed: {}, unlocked: ['bass'], workingOn: 'a' };
+  eq(parseBackup(toBackupJson(data)), data);
 });
 
 export function runTests() {

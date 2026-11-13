@@ -384,3 +384,14 @@ dialog input:focus { outline: 2px solid var(--ink); outline-offset: 1px; }
 .daypick select { flex: 1; max-width: 62%; min-height: 44px; padding: 6px 8px; font: 400 18px var(--body); color: var(--ink); background: #fff; border: 3px solid var(--ink); border-radius: 4px; }
 .daypick.past { border-color: var(--c, var(--ink)); background: #fff7e8; }
 .daypick .dim { margin-top: 8px; }
+
+/* Idea pipeline (TikTok Studio) */
+.ideas { display: flex; flex-direction: column; gap: 10px; }
+.idea-list { display: flex; flex-direction: column; }
+.idea-row { display: flex; align-items: center; gap: 10px; padding: 8px 6px 8px 12px; border-left: 6px solid var(--c); }
+.idea-row + .idea-row { border-top: 2px solid #dcdcdc; }
+.idea-row.current { background: #f1eaf9; }
+.idea-row.current .entry-label::before { content: '> '; font-family: var(--title); font-size: 11px; }
+.rep { flex: none; display: flex; gap: 4px; }
+.rep-pip { display: grid; place-items: center; width: 24px; height: 24px; font: 400 9px/1 var(--title); color: var(--ink-soft); background: #e4e4e2; border: 2px solid var(--box-line); border-radius: 3px; }
+.rep-pip.done { color: var(--ink); background: var(--c); border-color: var(--ink); box-shadow: 0 0 6px var(--c); }
