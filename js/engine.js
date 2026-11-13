@@ -63,8 +63,18 @@ export const countsFor = (cfg, id, e) => {
   return !!def && def.regions.includes(e.region) && !(def.skip || []).includes(e.action);
 };
 
-export function streakDays(log, cfg, id) {
-  const days = new Set();
+// carry: { from, to } ('YYYY-MM-DD', both included) are practice days done before the app existed.
+// They count for the streak (its row, shield and status) but pay no XP and never count for a quest.
+function carriedDays(def) {
+  if (!def || !def.carry) return [];
+  const day = s => { const [y, m, d] = s.split('-').map(Number); return dayNumber(new Date(y, m - 1, d, 12).getTime()); };
+  const out = [];
+  for (let d = day(def.carry.from); d <= day(def.carry.to); d++) out.push(d);
+  return out;
+}
+
+export function streakDays(log, cfg, id, carry = true) {
+  const days = new Set(carry ? carriedDays(cfg.STREAKS[id]) : []);
   for (const e of log) {
     if (countsFor(cfg, id, e)) days.add(gameDay(e.ts, cfg));
   }
@@ -141,9 +151,10 @@ export function walkStreak(days, endDay, shieldDays) {
 }
 
 // Everything the UI needs about one streak (a key of CONFIG.STREAKS) at time `now`.
-export function streakInfo(log, cfg, id, now) {
+// carry = false leaves out the days carried over from before the app (quests count logged days only).
+export function streakInfo(log, cfg, id, now, carry = true) {
   const def = cfg.STREAKS[id];
-  const days = streakDays(log, cfg, id);
+  const days = streakDays(log, cfg, id, carry);
   const today = gameDay(now, cfg);
   const w = walkStreak(days, today, cfg.SHIELD_DAYS);
   return {
@@ -156,8 +167,8 @@ export function streakInfo(log, cfg, id, now) {
 }
 
 // Longest run ever, independent of the clock (rewards use it).
-export function longestRun(log, cfg, id) {
-  const days = streakDays(log, cfg, id);
+export function longestRun(log, cfg, id, carry = true) {
+  const days = streakDays(log, cfg, id, carry);
   return days.size ? walkStreak(days, Math.max(...days), cfg.SHIELD_DAYS).longest : 0;
 }
 
@@ -199,7 +210,7 @@ export function questProgress(quest, log, cfg, now, roster = cfg.SCHOLARS) {
     const count = questCount(quest, log);
     return { done: Math.min(count, quest.target), target: quest.target, complete: count >= quest.target };
   }
-  const info = streakInfo(log, cfg, quest.streak, now);
+  const info = streakInfo(log, cfg, quest.streak, now, false);
   const cleared = info.longest >= quest.days;
   return {
     done: cleared ? quest.days : Math.min(info.run, quest.days),
@@ -362,7 +373,7 @@ function isUnlocked(unlock, log, cfg, roster) {
     if (quest.type === 'done') return true;
     if (quest.type === 'roster') return roster.length >= quest.target;
     if (quest.type === 'count') return questCount(quest, log) >= quest.target;
-    return longestRun(log, cfg, quest.streak) >= quest.days;
+    return longestRun(log, cfg, quest.streak, false) >= quest.days;
   }
   if (unlock.type === 'level') {
     return regionStats(log, cfg, 0)[unlock.region].level >= unlock.level;

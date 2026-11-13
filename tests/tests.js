@@ -680,6 +680,17 @@ test('mariam quests: Ride the Wave needs 7 post days, a rest day bridges, +500 X
   eq(regionStats(seven.slice(1), M, at(6)).studio.total, 600);
 });
 
+test('mariam carried week: Nov 6-12 keeps the TikTok streak at 7, pays nothing, and Ride the Wave starts fresh', () => {
+  const q = M.QUESTS.find(x => x.id === 'rideTheWave');
+  eq(streakInfo([], M, 'studio', at(12)).run, 7);                       // Fri Nov 13, nothing logged yet
+  eq(streakInfo(posts(12), M, 'studio', at(12)).run, 8);
+  eq(questProgress(q, posts(12), M, at(12)).done, 1);
+  eq(questProgress(q, [], M, at(12)).complete, false);
+  eq(regionStats(posts(12), M, at(12)).studio.total, 100);
+  eq(streakInfo([], M, 'studio', at(13)).run, 7);                       // Nov 13 missed: the shield covers it
+  eq(streakInfo([], M, 'studio', at(14)).run, 0);                       // a second miss breaks it
+});
+
 test('mariam rollover: a 2 am post counts for the day before', () => {
   eq(gameDay(at(1, 2), M), dayOf(0));
   eq(gameDay(at(1, 4), M), dayOf(1));

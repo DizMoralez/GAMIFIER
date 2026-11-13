@@ -111,7 +111,9 @@ export const CONFIG = {
       status: { name: 'IN THE POCKET', icon: 'note', at: 7 },
     },
     // Only "Post a video" counts. No status chip yet (IDEAS_LOG.md).
-    studio: { name: 'TIKTOK', regions: ['studio'], skip: ['idea', 'record', 'edit'] },
+    // carry: she posted Nov 6-12 before the app existed (Back Online). Those days keep her streak going
+    // but pay no XP and do not count for Ride the Wave.
+    studio: { name: 'TIKTOK', regions: ['studio'], skip: ['idea', 'record', 'edit'], carry: { from: '2026-11-06', to: '2026-11-12' } },
   },
   SHIELD_DAYS: 7,
 
@@ -147,7 +149,7 @@ export const CONFIG = {
       rewardLine: 'Reward: title "Prime Time"',
     },
     {
-      // Counts from her first logged post. A shield-covered day does not break it.
+      // Counts posts logged in the app only (not the carried week). A shield-covered day does not break it.
       id: 'rideTheWave',
       type: 'streak',
       streak: 'studio',

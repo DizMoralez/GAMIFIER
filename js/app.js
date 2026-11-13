@@ -183,7 +183,7 @@ function questLogView() {
 }
 
 // Streak count, the row of days (rest days striped) and the shield, shared by quest and streak panels.
-function streakBody(info) {
+function streakBody(info, label = 'Streak') {
   const cells = streakCells(info);
   const row = cells.map(c => (
     `<span class="day${c.done ? ' done' : ''}${c.rest ? ' rest' : ''}${c.today ? ' today' : ''}"${c.rest ? ' title="Rest day"' : ''}>${c.letter}</span>`
@@ -191,7 +191,7 @@ function streakBody(info) {
   const shield = info.shieldReady
     ? `${iconSvg('shield')}<span>Rest day shield: ready</span>`
     : `${iconSvg('shield', true)}<span>Shield back in ${info.shieldBackIn} ${info.shieldBackIn === 1 ? 'day' : 'days'}</span>`;
-  return `<p class="streak">Streak: ${info.run} ${info.run === 1 ? 'day' : 'days'}</p>
+  return `<p class="streak">${label}: ${info.run} ${info.run === 1 ? 'day' : 'days'}</p>
     <div class="week" style="grid-template-columns:repeat(${cells.length},1fr)" aria-label="${info.run} days in a row">${row}</div>
     <p class="dim num shield-line">${shield}</p>`;
 }
@@ -201,7 +201,8 @@ function questPanel(q) {
   const done = p.complete || p.cleared;
   let body;
   if (q.type === 'streak') {
-    body = streakBody(p.info);
+    // A streak with carried days shows its own panel; the quest then shows only what was logged in the app.
+    body = streakBody(p.info, CONFIG.STREAKS[q.streak].carry ? 'Logged in a row' : 'Streak');
   } else {
     const cells = Array.from({ length: p.target }, (_, i) => (
       `<span class="day${i < p.done ? ' done' : ''}">${i + 1}</span>`)).join('');
@@ -220,7 +221,7 @@ function questPanel(q) {
 // The category's streak, its shield and its status. Left out while a streak quest shows the same thing.
 function streakPanel(id) {
   const def = CONFIG.STREAKS[id];
-  if (!def || questFor(id).some(q => q.type === 'streak')) return '';
+  if (!def || (!def.carry && questFor(id).some(q => q.type === 'streak'))) return '';
   const info = streakInfo(data.log, CONFIG, id, Date.now());
   const st = def.status;
   const status = !st ? '' : info.statusActive
