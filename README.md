@@ -22,6 +22,7 @@ Open http://localhost:8080/tests/ with the server running, or use the terminal (
 
 - `js/config.js`: XP, levels, streak bonus, quests and rewards. This is the file to edit.
 - `js/engine.js`: pure game rules. Everything is derived from the log.
+- `js/icons.js`: pixel icons for statuses (flower, note) and the shield.
 - `js/storage.js`: the only code that touches localStorage.
 - `js/app.js`: screens and events.
 - `sw.js`: offline cache. If you add a file the app needs, add it to `FILES` here too.
@@ -30,7 +31,7 @@ Open http://localhost:8080/tests/ with the server running, or use the terminal (
 
 ## Version
 
-Current: 1.09. `VERSION` in `js/config.js` shows at the bottom of Settings; `CACHE` in `sw.js` carries it too.
+Current: 1.11. `VERSION` in `js/config.js` shows at the bottom of Settings; `CACHE` in `sw.js` carries it too.
 
 ## Updating
 

@@ -1,15 +1,17 @@
 import { CONFIG } from './config.js';
 import {
-  backupStatus, findAction, gameDay, questProgress, regionStats, rewardStates, scoreLog, techniqueTaken,
+  backupStatus, findAction, gameDay, questProgress, regionStats, rewardStates, scoreLog, stampDaysAgo, streakCells, streakInfo, techniqueTaken,
 } from './engine.js';
 import { createStore, parseBackup, toBackupJson } from './storage.js';
 import { spriteSvg } from './sprite.js';
+import { iconSvg } from './icons.js';
 
 const store = createStore();
 let data = store.load();
 let cursor = null; // data-key of the item the arrow rests on
 let lastLogAt = -Infinity;
 let dialogActions = {};
+let backdate = 0; // days ago the next entries are logged for (0 = now); resets when you leave the screen
 
 const $ = selector => document.querySelector(selector);
 const esc = value => String(value).replace(/[&<>"']/g, c => (
@@ -56,6 +58,20 @@ function regionCardInner(id, stats) {
 }
 
 // ----- screens -----
+
+// "Log for" picker on the skill screens: every entry logged while it is set lands on that past day.
+function dayLabel(n) {
+  if (n === 0) return 'Today';
+  if (n === 1) return 'Yesterday';
+  return new Date(stampDaysAgo(Date.now(), n) - CONFIG.DAY_ROLLOVER_HOUR * 3600000)
+    .toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' });
+}
+const dayPicker = () => `<section class="box daypick${backdate ? ' past' : ''}">
+    <label>Log for <select id="day-pick" aria-label="Day to log for">${
+      Array.from({ length: 8 }, (_, n) => `<option value="${n}"${n === backdate ? ' selected' : ''}>${esc(dayLabel(n))}</option>`).join('')
+    }</select></label>
+    ${backdate ? '<p class="dim">A past day: entries and streaks count for it. Timers still log now.</p>' : ''}
+  </section>`;
 
 const daysAgoText = n => (n === 0 ? 'today' : n === 1 ? 'yesterday' : `${n} days ago`);
 
@@ -109,7 +125,11 @@ const rewardVisible = r => {
   const q = r.unlock.type === 'quest' && CONFIG.QUESTS.find(x => x.id === r.unlock.quest);
   return !q || questVisible(q);
 };
-const questFor = id => visibleQuests().filter(q => q.home === id);
+// Finished quests leave the active lists and live in the Quest Log.
+const activeQuests = () => visibleQuests().filter(q => !questDone(q.id));
+const finishedQuests = () => CONFIG.QUESTS.filter(q => questDone(q.id));
+const questFor = id => activeQuests().filter(q => q.home === id);
+const heroTitle = () => finishedQuests().filter(q => q.grantsTitle).map(q => q.grantsTitle).pop() || '';
 
 function pips(p, cls = 'pip') {
   return Array.from({ length: p.target }, (_, i) => (
@@ -117,9 +137,9 @@ function pips(p, cls = 'pip') {
 }
 
 function questOverview() {
-  if (!visibleQuests().length) return '';
+  if (!activeQuests().length) return '';
   const now = Date.now();
-  const rows = visibleQuests().map(q => {
+  const rows = activeQuests().map(q => {
     const p = questProgress(q, data.log, CONFIG, now, scholars());
     const clear = p.complete || p.cleared;
     return `<button class="pick quest-row" data-region="${esc(q.home)}" data-key="quest-${esc(q.id)}" data-act="go" data-to="${esc(q.home)}">
@@ -140,18 +160,38 @@ function questOverview() {
   </section>`;
 }
 
+function questLogView() {
+  const rows = finishedQuests().map(q => `<section class="box quest" data-region="${esc(q.home)}">
+    <h2 class="title">${esc(q.title)}</h2>
+    <p class="dim">${escDigits(q.goal)}</p>
+    <p class="reward-line">${esc(q.rewardLine || 'Quest clear!')}</p>
+  </section>`).join('');
+  return `
+    ${backButton()}
+    <section class="box"><h1 class="title">QUEST LOG</h1></section>
+    ${rows || '<section class="box"><p class="dim">No finished quests yet.</p></section>'}`;
+}
+
+// Streak count, the row of days (rest days striped) and the shield, shared by quest and streak panels.
+function streakBody(info) {
+  const cells = streakCells(info);
+  const row = cells.map(c => (
+    `<span class="day${c.done ? ' done' : ''}${c.rest ? ' rest' : ''}${c.today ? ' today' : ''}"${c.rest ? ' title="Rest day"' : ''}>${c.letter}</span>`
+  )).join('');
+  const shield = info.shieldReady
+    ? `${iconSvg('shield')}<span>Rest day shield: ready</span>`
+    : `${iconSvg('shield', true)}<span>Shield back in ${info.shieldBackIn} ${info.shieldBackIn === 1 ? 'day' : 'days'}</span>`;
+  return `<p class="streak">Streak: ${info.run} ${info.run === 1 ? 'day' : 'days'}</p>
+    <div class="week" style="grid-template-columns:repeat(${cells.length},1fr)" aria-label="${info.run} days in a row">${row}</div>
+    <p class="dim num shield-line">${shield}</p>`;
+}
+
 function questPanel(q) {
   const p = questProgress(q, data.log, CONFIG, Date.now(), scholars());
   const done = p.complete || p.cleared;
   let body;
   if (q.type === 'streak') {
-    const cells = p.week.cells.map(c => (
-      `<span class="day${c.done ? ' done' : ''}${c.today ? ' today' : ''}">${c.letter}</span>`
-    )).join('');
-    body = `<p class="streak">Streak: ${p.streak} ${p.streak === 1 ? 'day' : 'days'}</p>
-    ${CONFIG.STREAK_BONUS_XP > 0 ? `<p class="dim num">Streak bonus: +${CONFIG.STREAK_BONUS_XP} XP a day from day ${CONFIG.STREAK_BONUS_FROM_DAY}</p>` : ''}
-    <div class="week" aria-label="${p.done} of ${p.target} days done">${cells}</div>
-    <p class="dim num">${p.done}/${p.target} days</p>`;
+    body = streakBody(p.info);
   } else {
     const cells = Array.from({ length: p.target }, (_, i) => (
       `<span class="day${i < p.done ? ' done' : ''}">${i + 1}</span>`)).join('');
@@ -163,9 +203,30 @@ function questPanel(q) {
     <h2 class="title">QUEST: ${esc(q.title)}</h2>
     <p class="dim">${escDigits(q.goal)}</p>
     ${body}
-    ${done ? `<p class="reward-line">${esc(reward)}</p>` : ''}
+    <p class="reward-line${done ? '' : ' pending'}">${esc(reward)}</p>
   </section>`;
 }
+
+// The category's streak, its shield and its status. Left out while a streak quest shows the same thing.
+function streakPanel(id) {
+  const def = CONFIG.STREAKS[id];
+  if (!def || questFor(id).some(q => q.type === 'streak')) return '';
+  const info = streakInfo(data.log, CONFIG, id, Date.now());
+  const st = def.status;
+  const status = !st ? '' : info.statusActive
+    ? `<p class="status-line">${iconSvg(st.icon)}${esc(st.name)}</p>`
+    : `<p class="dim">${escDigits(`${st.at} days in a row earns ${st.name}`)}</p>`;
+  return `<section class="box quest" data-region="${esc(id)}">
+    <h2 class="title">${esc(def.name)} STREAK</h2>
+    ${streakBody(info)}
+    ${status}
+  </section>`;
+}
+
+const statusChips = () => Object.entries(CONFIG.STREAKS)
+  .filter(([id, def]) => def.status && streakInfo(data.log, CONFIG, id, Date.now()).statusActive)
+  .map(([id, def]) => `<span class="tag status" data-region="${esc(id)}">${iconSvg(def.status.icon)}${esc(def.status.name)}</span>`)
+  .join('');
 
 function todayXp() {
   const scores = scoreLog(data.log, CONFIG);
@@ -184,11 +245,13 @@ function homeView(_route, stats) {
     </button>`).join('');
   return `
     <section class="box hero">${spriteSvg()}<div class="hero-info"><h1 class="hero-name">${esc(CONFIG.CHARACTER)}</h1>
-      <div class="chips">${warmedToday() ? '<span class="tag">WARMED +20%</span>' : ''}<span class="tag">TODAY +${fmt(todayXp())}</span></div></div></section>
+      ${heroTitle() ? `<p class="hero-rank">${esc(heroTitle().toUpperCase())}</p>` : ''}
+      <div class="chips">${statusChips()}${warmedToday() ? '<span class="tag">WARMED +20%</span>' : ''}<span class="tag">TODAY +${fmt(todayXp())}</span></div></div></section>
     ${backupNudge()}
     ${questOverview()}
     ${cards}
     <nav class="box menu">
+      ${pick({ key: 'nav-quests', attrs: 'data-act="go" data-to="quests"', label: 'Quest Log', right: `<span class="pick-xp">${finishedQuests().length}</span>` })}
       ${pick({ key: 'nav-history', attrs: 'data-act="go" data-to="history"', label: 'History' })}
       ${pick({ key: 'nav-vault', attrs: 'data-act="go" data-to="vault"', label: 'Reward Vault' })}
       ${pick({ key: 'nav-settings', attrs: 'data-act="go" data-to="settings"', label: 'Settings' })}
@@ -196,7 +259,7 @@ function homeView(_route, stats) {
     <p class="version num" id="sync-line">GAMIFIER v${esc(CONFIG.VERSION)} · ${syncLabel()}</p>`;
 }
 
-const xpText = a => (a.perHour ? `+${a.perHour}/hr` : `+${a.xp}`);
+const xpText = a => (a.choices ? `+${a.perHour / 60}/min` : a.perHour ? `+${a.perHour}/hr` : `+${a.xp}`);
 const actionPick = (id, a) => pick({
   key: `log-${a.id}-${id}`,
   attrs: `data-act="log" data-region-id="${id}" data-action="${a.id}"`,
@@ -237,6 +300,8 @@ function groupView(id, stats) {
   return `
     ${backButton()}
     <section class="box group-head" data-region="${id}"><h1 class="title">${esc(group.name)}</h1></section>
+    ${dayPicker()}
+    ${streakPanel(id)}
     ${comboPicks(id)}
     ${skills}
     ${locked.length ? `<section class="box fogged locked-line">
@@ -250,10 +315,12 @@ function regionView(id, stats) {
   return `
     ${backButton()}
     <section class="box card card-static" data-region="${id}">${regionCardInner(id, stats)}</section>
+    ${id === 'fortune' ? '' : dayPicker()}
     <section class="box menu">${id === 'fortune' ? pick({
       key: 'nav-scholars', attrs: 'data-act="go" data-to="scholars"', label: 'Scholars',
       sub: 'Roster, recruit, remove', right: `<span class="pick-xp">${scholars().length}</span>` }) : ''}${region.actions.filter(a => !a.hidden).map(a => actionPick(id, a)).join('')}</section>
-    ${questFor(id).map(questPanel).join('')}`;
+    ${questFor(id).map(questPanel).join('')}
+    ${streakPanel(id)}`;
 }
 
 function formatWhen(ts) {
@@ -267,7 +334,7 @@ const techLabel = e => cap((findAction(CONFIG, e.region, e.action) || {}).noun |
 
 const entryLabel = e => {
   const action = findAction(CONFIG, e.region, e.action);
-  return action ? action.label : e.action;
+  return action ? action.label : (CONFIG.RETIRED || {})[`${e.region}.${e.action}`] || e.action;
 };
 
 function historyView() {
@@ -348,13 +415,13 @@ function settingsView() {
 
 function currentRoute() {
   const route = location.hash.slice(1);
-  return CONFIG.HOME.includes(route) || ['history', 'vault', 'settings', 'scholars'].includes(route) ? route : 'home';
+  return CONFIG.HOME.includes(route) || ['history', 'vault', 'settings', 'scholars', 'quests'].includes(route) ? route : 'home';
 }
 
 function render() {
   const stats = regionStats(data.log, CONFIG, Date.now());
   const route = currentRoute();
-  const views = { home: homeView, history: historyView, vault: vaultView, settings: settingsView, scholars: scholarsView };
+  const views = { home: homeView, history: historyView, vault: vaultView, settings: settingsView, scholars: scholarsView, quests: questLogView };
   const view = views[route] || (CONFIG.GROUPS[route] ? groupView : regionView);
   $('#view').innerHTML = timerBar() + view(route, stats);
   tickTimer();
@@ -420,12 +487,14 @@ function commit(change) {
 function logEntry(regionId, actionId, extra = {}) {
   const action = findAction(CONFIG, regionId, actionId);
   const before = regionStats(data.log, CONFIG, Date.now())[regionId];
-  const entry = { id: uid(), region: regionId, action: actionId, ts: Date.now(), ...extra };
+  const entry = { id: uid(), region: regionId, action: actionId, ts: stampDaysAgo(Date.now(), backdate), ...extra };
+  const clearedBefore = new Set(finishedQuests().map(q => q.id));
   if (!commit(d => { d.log.push(entry); return d; })) return;
 
   const after = render()[regionId];
   const earned = scoreLog(data.log, CONFIG).get(entry.id);
-  toast(`+${earned} XP: ${action.label}`, entry.id);
+  const cleared = finishedQuests().filter(q => !clearedBefore.has(q.id));
+  toast(`+${earned} XP: ${action.label}${backdate && !extra.ts ? ` (${dayLabel(backdate)})` : ''}${cleared.map(q => ` · QUEST CLEAR: ${q.title}${q.rewardXp ? ` +${q.rewardXp} XP` : ''}`).join('')}`, entry.id);
   if (after.level > before.level) showLevelUp(regionId, after.level);
   else animateBar(regionId, (before.into / before.needed) * 100);
 }
@@ -615,6 +684,26 @@ function readTimeRange(min) {
   return { minutes, ts: Math.min(end.getTime(), Date.now()) };
 }
 
+// Fixed lengths, no timer (meditation): one button per length, each shows its XP.
+function openChoiceDialog(regionId, action) {
+  const perMinute = action.perHour / 60;
+  const handlers = { cancel: closeDialog };
+  const buttons = action.choices.map(m => {
+    handlers[`m${m}`] = () => {
+      const extra = noteValue();
+      closeDialog();
+      logEntry(regionId, action.id, { minutes: m, ...extra });
+    };
+    return `<button type="button" class="action choice" data-dialog="m${m}">${ARROW}<span>${m} MIN</span><span class="choice-xp">+${Math.round(perMinute * m)} XP</span></button>`;
+  }).join('');
+  openDialog(`
+    <h2 class="title">${esc(action.label)}</h2>
+    <p class="dim">Pick how long you sat. No timer needed.</p>
+    <div class="stack">${buttons}</div>
+    ${noteField('')}
+    <div class="stack">${CANCEL}</div>`, handlers);
+}
+
 function openTimedDialog(regionId, action) {
   if (timer) {
     toast('A timer is already running.');
@@ -741,7 +830,7 @@ function openComboDialog(combo) {
 
 // One entry per skill, sharing a `link` so undo and delete take them together.
 function logCombo(combo, minutes, extra) {
-  const ts = Date.now();
+  const ts = stampDaysAgo(Date.now(), backdate);
   const link = uid();
   const regions = combo.writes.map(w => w.region);
   const before = regionStats(data.log, CONFIG, ts);
@@ -963,6 +1052,7 @@ async function importBackup(file) {
 const actions = {
   go(el) {
     cursor = null;
+    backdate = 0;
     if (CONFIG.GROUPS[el.dataset.to]) openFolds.clear();
     location.hash = el.dataset.to === 'home' ? '' : el.dataset.to;
     window.scrollTo(0, 0);
@@ -970,7 +1060,9 @@ const actions = {
   log(el) {
     const regionId = el.dataset.regionId;
     const action = findAction(CONFIG, regionId, el.dataset.action);
-    if (action.stepper) {
+    if (action.choices) {
+      openChoiceDialog(regionId, action);
+    } else if (action.stepper) {
       openActionStepper(regionId, action);
     } else if (action.minutes || action.timed) {
       openTimedDialog(regionId, action);
@@ -996,7 +1088,7 @@ const actions = {
       toast(min > 1 ? `Needs ${min} min or more, not logged.` : 'Under a minute, not logged.');
       return;
     }
-    logEntry(region, action, { minutes });
+    logEntry(region, action, { minutes, ts: Date.now() });   // a timer ran just now, whatever day is picked
   },
   timerCancel() {
     openConfirm('Cancel timer?', 'The time so far will not be logged.', 'YES, CANCEL', () => {
@@ -1104,7 +1196,12 @@ $('#import-file').addEventListener('change', event => {
   if (file) importBackup(file);
 });
 
-window.addEventListener('hashchange', render);
+window.addEventListener('hashchange', () => { backdate = 0; render(); });
+document.addEventListener('change', event => {
+  if (event.target.id !== 'day-pick') return;
+  backdate = Number(event.target.value) || 0;
+  render();
+});
 // Redraw when the app comes back, so "today" is right after midnight.
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) return;

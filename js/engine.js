@@ -44,21 +44,36 @@ export function dayNumber(ts, rolloverHour = 0) {
 
 export const gameDay = (ts, cfg) => dayNumber(ts, cfg.DAY_ROLLOVER_HOUR);
 
+// The same clock time `n` calendar days earlier (a DST change day does not shift it). Used to log a past day:
+// keeping the time of day keeps the order of entries, so a warm-up still comes before practice.
+export function stampDaysAgo(now, n) {
+  if (!n) return now;
+  const d = new Date(now);
+  return new Date(d.getFullYear(), d.getMonth(), d.getDate() - n, d.getHours(), d.getMinutes(), d.getSeconds(), d.getMilliseconds()).getTime();
+}
+
 const weekdayLetter = day => WEEKDAYS[new Date(day * DAY_MS).getUTCDay()];
 
 // ----- streak and quest -----
 
-// The streak quest drives quest days and the streak bonus.
-export const streakQuest = cfg => cfg.QUESTS.find(q => q.type === 'streak');
-const inStreak = (cfg, region) => !!streakQuest(cfg)?.regions.includes(region);
+// A streak (see CONFIG.STREAKS) counts the entries of its skills, minus its `skip` actions
+// (the vocal warm-up is a must before practice, not a practice day).
+export const countsFor = (cfg, id, e) => {
+  const def = cfg.STREAKS[id];
+  return !!def && def.regions.includes(e.region) && !(def.skip || []).includes(e.action);
+};
 
-export function questDays(log, cfg) {
+export function streakDays(log, cfg, id) {
   const days = new Set();
   for (const e of log) {
-    if (inStreak(cfg, e.region)) days.add(gameDay(e.ts, cfg));
+    if (countsFor(cfg, id, e)) days.add(gameDay(e.ts, cfg));
   }
   return days;
 }
+
+// The music streak drives the (unused for now) streak bonus.
+export const questDays = (log, cfg) => streakDays(log, cfg, 'mastery');
+const inStreak = (cfg, e) => countsFor(cfg, 'mastery', e);
 
 function runEndingAt(days, day) {
   let length = 0;
@@ -95,6 +110,72 @@ export function questWeek(days, today, length) {
   return { cells, done, length, complete: done === length };
 }
 
+// ----- shields -----
+// One rest day per `shieldDays`, used automatically: the first missed day is covered when the shield
+// was not used in the last `shieldDays` days. A covered day keeps the streak alive but is not a practice day.
+// A second miss inside that window breaks the streak. Today stays open until it is over.
+export function walkStreak(days, endDay, shieldDays) {
+  const covered = new Set();
+  let run = 0;
+  let start = null;
+  let longest = 0;
+  let lastShield = -Infinity;
+  if (days.size) {
+    for (let d = Math.min(...days); d <= endDay; d++) {
+      if (days.has(d)) {
+        if (run === 0) start = d;
+        run++;
+        longest = Math.max(longest, run);
+      } else if (d === endDay) {
+        // today is not over yet
+      } else if (run > 0 && d - lastShield >= shieldDays) {
+        covered.add(d);
+        lastShield = d;
+      } else {
+        run = 0;
+        start = null;
+      }
+    }
+  }
+  return { run, start, longest, covered, lastShield };
+}
+
+// Everything the UI needs about one streak (a key of CONFIG.STREAKS) at time `now`.
+export function streakInfo(log, cfg, id, now) {
+  const def = cfg.STREAKS[id];
+  const days = streakDays(log, cfg, id);
+  const today = gameDay(now, cfg);
+  const w = walkStreak(days, today, cfg.SHIELD_DAYS);
+  return {
+    id, days, today, run: w.run, start: w.start, longest: w.longest, covered: w.covered,
+    alive: w.run > 0,
+    shieldReady: today - w.lastShield >= cfg.SHIELD_DAYS,
+    shieldBackIn: Math.max(0, w.lastShield + cfg.SHIELD_DAYS - today),
+    statusActive: !!def.status && w.run >= def.status.at,
+  };
+}
+
+// Longest run ever, independent of the clock (rewards use it).
+export function longestRun(log, cfg, id) {
+  const days = streakDays(log, cfg, id);
+  return days.size ? walkStreak(days, Math.max(...days), cfg.SHIELD_DAYS).longest : 0;
+}
+
+// Cells for the streak row. Under `target` days: from the start of the run, `target` practice slots,
+// with rest cells between them. At or over it: the last 7 calendar days.
+export function streakCells(info, target = 7) {
+  const cell = d => ({ day: d, letter: weekdayLetter(d), done: info.days.has(d), rest: info.covered.has(d), today: d === info.today });
+  if (info.run >= target) return Array.from({ length: 7 }, (_, i) => cell(info.today - 6 + i));
+  const cells = [];
+  let slots = 0;
+  for (let d = info.run ? info.start : info.today; slots < target; d++) {
+    const c = cell(d);
+    cells.push(c);
+    if (!c.rest) slots++;
+  }
+  return cells;
+}
+
 // Entries a count quest counts: its actions in its region, from `since` if set.
 // `since` is 'YYYY-MM-DD', counted from local midnight that day.
 export function questCount(quest, log) {
@@ -105,9 +186,11 @@ export function questCount(quest, log) {
 }
 
 // One shape for every quest type, for the UI.
-//   streak: done/target is this quest week; complete once any run reached `days`.
+//   done:   finished for good (completed before the app tracked it).
+//   streak: `days` practice days in a row on CONFIG.STREAKS[quest.streak]; complete once any run got there.
 //   count:  done is capped at target.
 export function questProgress(quest, log, cfg, now, roster = cfg.SCHOLARS) {
+  if (quest.type === 'done') return { done: 1, target: 1, complete: true };
   if (quest.type === 'roster') {
     const n = roster.length;
     return { done: Math.min(n, quest.target), target: quest.target, complete: n >= quest.target };
@@ -116,16 +199,15 @@ export function questProgress(quest, log, cfg, now, roster = cfg.SCHOLARS) {
     const count = questCount(quest, log);
     return { done: Math.min(count, quest.target), target: quest.target, complete: count >= quest.target };
   }
-  const days = questDays(log, cfg);
-  const today = gameDay(now, cfg);
-  const week = questWeek(days, today, quest.days);
+  const info = streakInfo(log, cfg, quest.streak, now);
+  const cleared = info.longest >= quest.days;
   return {
-    done: week.done,
+    done: cleared ? quest.days : Math.min(info.run, quest.days),
     target: quest.days,
-    complete: week.complete,
-    cleared: longestStreak(days) >= quest.days,
-    streak: currentStreak(days, today).length,
-    week,
+    complete: cleared,
+    cleared,
+    streak: info.run,
+    info,
   };
 }
 
@@ -158,7 +240,7 @@ export function scoreLog(log, cfg) {
     const boost = (cfg.REGIONS[e.region]?.actions.find(a => a.boost) || {}).boost;
     if (action && boost && boost.on.includes(action.id) && warmed.has(warmKey)) xp = Math.round(xp * boost.multiplier);
     if (action && action.boost) warmed.add(warmKey);
-    if (cfg.STREAK_BONUS_XP > 0 && inStreak(cfg, e.region)) {
+    if (cfg.STREAK_BONUS_XP > 0 && inStreak(cfg, e)) {
       const day = gameDay(e.ts, cfg);
       if (!bonusPaid.has(day)) {
         bonusPaid.add(day);
@@ -170,13 +252,21 @@ export function scoreLog(log, cfg) {
   return scores;
 }
 
+// XP paid by finished quests that have a `rewardXp` for this skill. Derived like everything else,
+// so it is paid once, and it goes away if deleting entries un-finishes the quest.
+export function questBonusXp(log, cfg, regionId, now) {
+  return cfg.QUESTS.reduce((sum, q) => (
+    q.rewardXp && q.region === regionId && questProgress(q, log, cfg, now).complete ? sum + q.rewardXp : sum), 0);
+}
+
 export function regionStats(log, cfg, now) {
   const scores = scoreLog(log, cfg);
   const today = gameDay(now, cfg);
   const stats = {};
   for (const id of Object.keys(cfg.REGIONS)) {
     const entries = log.filter(e => e.region === id);
-    const xp = entries.reduce((sum, e) => sum + scores.get(e.id), cfg.REGIONS[id].startXp || 0);
+    const xp = entries.reduce((sum, e) => sum + scores.get(e.id), cfg.REGIONS[id].startXp || 0)
+      + questBonusXp(log, cfg, id, now);
     stats[id] = {
       ...levelFromXp(xp, cfg.LEVELS),
       today: entries.filter(e => gameDay(e.ts, cfg) === today).length,
@@ -218,11 +308,10 @@ export function backupStatus(data, now, cfg) {
 function isUnlocked(unlock, log, cfg, roster) {
   const quest = unlock.type === 'quest' && cfg.QUESTS.find(q => q.id === unlock.quest);
   if (quest) {
-    return quest.type === 'roster'
-      ? roster.length >= quest.target
-      : quest.type === 'count'
-      ? questCount(quest, log) >= quest.target
-      : longestStreak(questDays(log, cfg)) >= quest.days;
+    if (quest.type === 'done') return true;
+    if (quest.type === 'roster') return roster.length >= quest.target;
+    if (quest.type === 'count') return questCount(quest, log) >= quest.target;
+    return longestRun(log, cfg, quest.streak) >= quest.days;
   }
   if (unlock.type === 'level') {
     return regionStats(log, cfg, 0)[unlock.region].level >= unlock.level;

@@ -1,6 +1,6 @@
 // Offline support. Answers from cache right away and refreshes the cache in the
 // background, so a deployed change shows up on the next launch with no version bump.
-const CACHE = 'gamifier-v1.09';
+const CACHE = 'gamifier-v1.11';
 const FILES = [
   './',
   'index.html',
@@ -9,6 +9,7 @@ const FILES = [
   'js/app.js',
   'js/config.js',
   'js/engine.js',
+  'js/icons.js',
   'js/sprite.js',
   'js/storage.js',
   'fonts/press-start-2p.woff2',

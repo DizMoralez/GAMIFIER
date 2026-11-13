@@ -1,7 +1,15 @@
 // Everything tweakable lives here. XP is derived from the log using these
 // values, so changing an XP number also re-scores past entries.
+// Master a song: +150 XP, once per song name in each skill (the dialog asks for the name).
+// technique + noun: asks for a name and pays once per name in this skill. info: shown in the dialog.
+// Old guitar and bass entries logged as "Complete a song" (no name) keep scoring 150.
+const SONG = {
+  id: 'song', label: 'Master a song', sub: 'Once per song', xp: 150, technique: true, noun: 'song',
+  info: 'Mastered = you played it back-to-back 3 times with little to no mistakes.',
+};
+
 export const CONFIG = {
-  VERSION: '1.09',
+  VERSION: '1.11',
   CHARACTER: 'YANCHI',
 
   // Hour a new game day starts. Until then, sessions count for the previous day.
@@ -30,11 +38,11 @@ export const CONFIG = {
       name: 'SPIRIT',
       skill: 'Meditation Practice',
       actions: [
-        { id: 'guided', label: 'Guided session', sub: 'Balance app', xp: 50, timed: true },
-        { id: 'unguided', label: 'Unguided sit', xp: 100, timed: true },
-        { id: 'book', label: 'Book exercise', sub: 'Mindfulness in Plain English', xp: 150, note: true },
-        // technique: asks for a name, once per name. fallback: offered on a duplicate.
-        { id: 'book_new', label: 'Book exercise: new technique', xp: 250, note: true, technique: true, fallback: 'book' },
+        // choices: no timer, you pick the length. perHour 300 = 5 XP a minute, so 5 / 10 / 15 / 20 / 30 min = 25 / 50 / 75 / 100 / 150.
+        // xp: what the old flat entries (logged before 1.11, without minutes) still earn.
+        { id: 'guided', label: 'Guided session', sub: 'Balance app, 5 XP a minute', perHour: 300, choices: [5, 10, 15, 20, 30], xp: 50 },
+        // 10 XP a minute: 5 / 10 / 15 / 20 / 30 min = 50 / 100 / 150 / 200 / 300.
+        { id: 'unguided', label: 'Unguided sit', sub: '10 XP a minute', perHour: 600, choices: [5, 10, 15, 20, 30], xp: 100 },
       ],
     },
     // Mastery (see GROUPS) has no level of its own.
@@ -49,7 +57,7 @@ export const CONFIG = {
         { id: 'practice', label: 'Practice guitar', sub: '60 XP an hour', perHour: 60, minutes: true },
         { id: 'band', label: 'BLACK OPIUM: Band practice', perHour: 150, minutes: true, hidden: true },
         { id: 'riff', label: 'Learn new riff', xp: 75 },
-        { id: 'song', label: 'Complete a song', xp: 150 },
+        SONG,
       ],
     },
     bass: {
@@ -58,7 +66,7 @@ export const CONFIG = {
       actions: [
         { id: 'practice', label: 'Practice bass', sub: '60 XP an hour', perHour: 60, minutes: true },
         { id: 'riff', label: 'Learn new riff', xp: 75 },
-        { id: 'song', label: 'Complete a song', xp: 150 },
+        SONG,
       ],
     },
     vocals: {
@@ -66,16 +74,16 @@ export const CONFIG = {
       skill: 'Vocals',
       actions: [
         // boost: logging this first in a game day multiplies the XP of the actions in `on`
-        // for the rest of that day, in this skill only. minMinutes: shorter sessions are refused.
-        { id: 'warmup', label: 'Warm-up', sub: '10 min or more. +20% on practice, setlist and band practice today', xp: 25, timed: true, minMinutes: 10,
+        // for the rest of that day, in this skill only.
+        // A fixed 25 XP, no timer: the 15 min exercise you always do before practice. It does not count
+        // as a music day for the streak (STREAKS.mastery.skip).
+        { id: 'warmup', label: 'Warm-up', sub: '+20% on practice, setlist and band practice today', xp: 25,
           boost: { multiplier: 1.2, on: ['setlist', 'practice', 'band'] } },
         // stepper: asks for the minutes with "+" and "-" buttons (from min, in steps). xp: old entries without minutes.
         { id: 'setlist', label: 'Setlist Run', sub: '90 XP an hour, 15 min steps from 30 min', perHour: 90, minutes: true, xp: 50,
           stepper: { min: 30, step: 15 } },
         { id: 'practice', label: 'Practice', sub: '60 XP an hour', perHour: 60, minutes: true },
-        // technique + noun: asks for a name and pays once per name in this skill. info: shown in the dialog.
-        { id: 'song', label: 'Master a song', sub: 'Once per song', xp: 100, technique: true, noun: 'song',
-          info: 'Mastered = you can play it at original tempo 3 times in a row.' },
+        SONG,
         // hidden: not in the skill's list; logged only through a combo (see COMBOS).
         { id: 'band', label: 'BLACK OPIUM: Band practice', perHour: 150, minutes: true, hidden: true },
       ],
@@ -106,6 +114,30 @@ export const CONFIG = {
     },
   ],
 
+  // Streaks, one per category. Any entry in `regions` (minus `skip` actions) makes that game day a practice day.
+  // status: shown on the home screen while the current streak is at least `at` practice days. It goes when the streak breaks.
+  // icon: a key of js/icons.js.
+  STREAKS: {
+    mastery: {
+      name: 'MUSIC', regions: ['guitar', 'bass', 'vocals'], skip: ['warmup'],
+      status: { name: 'IN THE POCKET', icon: 'note', at: 7 },
+    },
+    spirit: {
+      name: 'MEDITATION', regions: ['spirit'],
+      status: { name: 'FLOW STATE', icon: 'flower', at: 7 },
+    },
+  },
+
+  // One rest day (a shield) per category, used automatically: the first missed day is covered
+  // when the shield was not used in the last SHIELD_DAYS days. It comes back SHIELD_DAYS after it was used.
+  SHIELD_DAYS: 7,
+
+  // Old actions that no longer exist: History still names their entries (they score 0 XP).
+  RETIRED: {
+    'spirit.book': 'Book exercise (retired)',
+    'spirit.book_new': 'Book exercise: new technique (retired)',
+  },
+
   // Cards on the home screen, in order. A group id opens that group's screen.
   HOME: ['fortune', 'spirit', 'mastery'],
 
@@ -127,25 +159,38 @@ export const CONFIG = {
   STREAK_BONUS_XP: 0,
   STREAK_BONUS_FROM_DAY: 2,
 
-  // Quests, shown on the home screen and on the screen named by `home`. Two types:
-  //   streak: any entry in `regions` counts as a day; complete after `days` days in a row.
+  // Quests, shown on the home screen and on the screen named by `home`. Finished ones move to the Quest Log. Types:
+  //   done:   finished for good (done before the app tracked it).
+  //   streak: `days` practice days in a row on CONFIG.STREAKS[streak]. rewardXp: paid once to `region` when it finishes.
   //   count:  counts entries of `actions` in `region` (from `since`, if set) up to `target`,
   //           on top of `startCount` already done before the app tracked it.
-  // Only the first streak quest drives the streak bonus.
+  //   roster: see below.
   QUESTS: [
     {
+      // One-time, finished: 7 days of music in a row. The streak itself goes on (see STREAKS).
       id: 'backOnTrack',
-      type: 'streak',
+      type: 'done',
       home: 'mastery',
       title: 'Back on Track',
-      regions: ['guitar', 'bass', 'vocals'],
       goal: 'Invite music into daily',
-      days: 7,
       rewardLine: 'Reward: Palworld for me and Mariam',
+    },
+    {
+      id: 'inTouchWithin',
+      type: 'streak',
+      streak: 'spirit',
+      home: 'spirit',
+      title: 'In Touch Within',
+      goal: 'Meditate 7 days straight',
+      days: 7,
+      region: 'spirit',
+      rewardXp: 500,
+      rewardLine: 'Reward: +500 XP and FLOW STATE',
     },
     {
       // roster: counts the ACTIVE roster (CONFIG.SCHOLARS / Scholars screen), so removing a Scholar lowers it.
       id: 'classPart1',
+      grantsTitle: 'Teacher',   // shown under the name on the home screen once the quest is done
       type: 'roster',
       home: 'fortune',
       title: 'Class in Session: Part I',
@@ -157,6 +202,7 @@ export const CONFIG = {
     {
       // after: stays hidden until that quest is complete (gradual unlock).
       id: 'classPart2',
+      grantsTitle: 'Senior Teacher',   // shown under the name on the home screen once the quest is done
       type: 'roster',
       home: 'fortune',
       after: 'classPart1',
@@ -168,6 +214,7 @@ export const CONFIG = {
     },
     {
       id: 'classPart3',
+      grantsTitle: 'Headmaster',   // shown under the name on the home screen once the quest is done
       type: 'roster',
       home: 'fortune',
       after: 'classPart2',
@@ -186,7 +233,7 @@ export const CONFIG = {
     {
       id: 'palworld',
       title: 'Palworld for Yannis and Mariam',
-      requirement: 'Complete the "Back on Track" week',
+      requirement: 'Complete "Back on Track" (7 days of music)',
       unlock: { type: 'quest', quest: 'backOnTrack' },
     },
     {

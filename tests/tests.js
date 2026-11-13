@@ -3,6 +3,7 @@ import { CONFIG } from '../js/config.js';
 import {
   levelCost, levelFromXp, xpToReach, dayNumber, questDays, currentStreak, longestStreak,
   questWeek, scoreLog, regionStats, techniqueTaken, rewardStates, backupStatus, questProgress,
+  streakInfo, streakCells, longestRun, stampDaysAgo, gameDay,
 } from '../js/engine.js';
 import { createStore, parseBackup, toBackupJson } from '../js/storage.js';
 
@@ -51,17 +52,17 @@ test('levels: progress inside a level', () => {
 
 test('xp: every action pays its flat amount', () => {
   const cases = [['fortune', 'recruit', 500], ['fortune', 'trial', 100], ['fortune', 'lesson', 50],
-    ['fortune', 'retained', 100], ['spirit', 'guided', 50], ['spirit', 'unguided', 100], ['spirit', 'book', 150],
-    ['spirit', 'book_new', 250], ['guitar', 'setlist', 50], ['guitar', 'riff', 75], ['guitar', 'song', 150],
+    ['fortune', 'retained', 100], ['spirit', 'guided', 50], ['spirit', 'unguided', 100],
+    ['guitar', 'setlist', 50], ['guitar', 'riff', 75], ['guitar', 'song', 150],
     ['bass', 'riff', 75], ['bass', 'song', 150],
-    ['vocals', 'warmup', 25], ['vocals', 'setlist', 50], ['vocals', 'song', 100]];
+    ['vocals', 'warmup', 25], ['vocals', 'setlist', 50], ['vocals', 'song', 150]];
   for (const [region, action, xp] of cases) eq(totalXp([entry(region, action, at(0))]), xp);
 });
 
 test('xp: deleting an entry recalculates level and total', () => {
-  const log = Array.from({ length: 4 }, (_, i) => entry('spirit', 'book_new', at(i)));
+  const log = Array.from({ length: 4 }, (_, i) => entry('spirit', 'unguided', at(i), { minutes: 30 }));
   eq(regionStats(log, CONFIG, at(3)).spirit.level, 2);
-  eq(regionStats(log.slice(1), CONFIG, at(3)).spirit.total, 750);
+  eq(regionStats(log.slice(1), CONFIG, at(3)).spirit.total, 900);
   eq(regionStats(log.slice(1), CONFIG, at(3)).spirit.level, 1);
 });
 
@@ -232,7 +233,7 @@ test('warm-up: no boost before it, the next day, on songs, or for other skills',
   const xp = (log, i) => scoreLog(log, CONFIG).get(log[i].id);
   eq(xp([entry('vocals', 'setlist', at(0, 17)), entry('vocals', 'warmup', at(0, 18))], 0), 50);
   eq(xp([entry('vocals', 'warmup', at(0)), entry('vocals', 'setlist', at(1))], 1), 50);
-  eq(xp([entry('vocals', 'warmup', at(0)), entry('vocals', 'song', at(0, 21), { technique: 'a' })], 1), 100);
+  eq(xp([entry('vocals', 'warmup', at(0)), entry('vocals', 'song', at(0, 21), { technique: 'a' })], 1), 150);
   eq(xp([entry('vocals', 'warmup', at(0)), entry('guitar', 'setlist', at(0, 21), { minutes: 60 })], 1), 90);
   eq(xp([entry('vocals', 'warmup', at(0, 23)), entry('vocals', 'setlist', at(1, 1))], 1), 60);
 });
@@ -310,30 +311,146 @@ test('count quest: since + startCount', () => {
   eq(questProgress(q, recruits(4), CONFIG, at(9)).done, 6);
 });
 
-test('streak quest progress matches the week and streak', () => {
-  const q = CONFIG.QUESTS.find(x => x.type === 'streak');
-  const p = questProgress(q, runsOn(0, 1, 2), CONFIG, at(2));
+test('streak quest progress: In Touch Within counts meditation days', () => {
+  const q = CONFIG.QUESTS.find(x => x.id === 'inTouchWithin');
+  const p = questProgress(q, meds(0, 1, 2), CONFIG, at(2));
   eq([p.done, p.target, p.streak, p.complete, p.cleared], [3, 7, 3, false, false]);
+});
+
+// ----- 1.11: meditation, songs, warm-up -----
+
+test('meditation: guided 5 XP a minute, unguided 10, in the five lengths', () => {
+  const xp = (action, minutes) => totalXp([entry('spirit', action, at(0), { minutes })]);
+  eq([5, 10, 15, 20, 30].map(m => xp('guided', m)), [25, 50, 75, 100, 150]);
+  eq([5, 10, 15, 20, 30].map(m => xp('unguided', m)), [50, 100, 150, 200, 300]);
+});
+
+test('meditation: old flat entries keep 50 and 100, retired book entries score 0', () => {
+  eq(totalXp([entry('spirit', 'guided', at(0))]), 50);
+  eq(totalXp([entry('spirit', 'unguided', at(0))]), 100);
+  eq(totalXp([entry('spirit', 'book', at(0)), entry('spirit', 'book_new', at(1), { technique: 'x' })]), 0);
+});
+
+test('songs: +150 on guitar, bass and vocals, once per song name in each skill', () => {
+  for (const region of ['guitar', 'bass', 'vocals']) {
+    eq(totalXp([entry(region, 'song', at(0), { technique: 'Black Opium' })]), 150);
+    eq(techniqueTaken([entry(region, 'song', at(0), { technique: 'Black Opium' })], CONFIG, 'black opium', region), true);
+  }
+  eq(techniqueTaken([entry('guitar', 'song', at(0))], CONFIG, 'Black Opium', 'guitar'), false);   // old unnamed entry
+});
+
+test('warm-up: a fixed 25 XP with or without minutes, and not a music day', () => {
+  eq(totalXp([entry('vocals', 'warmup', at(0))]), 25);
+  eq(totalXp([entry('vocals', 'warmup', at(0), { minutes: 15 })]), 25);
+  eq(daysOf([entry('vocals', 'warmup', at(0))]).size, 0);
+  eq(daysOf([entry('vocals', 'warmup', at(0)), entry('vocals', 'practice', at(1), { minutes: 30 })]).size, 1);
+});
+
+// ----- 1.11: streaks, shields, statuses -----
+
+const meds = (...ns) => ns.map(n => entry('spirit', 'guided', at(n), { minutes: 10 }));
+const music = (...ns) => ns.map(n => entry('guitar', 'practice', at(n), { minutes: 30 }));
+const info = (log, n, id = 'spirit') => streakInfo(log, CONFIG, id, at(n));
+
+test('shield: one missed day is covered, it bridges and does not count as a practice day', () => {
+  const i = info(meds(0, 1, 2, 4, 5, 6, 7), 7);
+  eq([i.run, i.alive, [...i.covered].map(d => d - dayOf(0))], [7, true, [3]]);
+  eq(i.statusActive, true);
+});
+
+test('shield: a second miss inside 7 days breaks the streak', () => {
+  eq(info(meds(0, 1, 4), 4).run, 1);                 // 2 covered, 3 breaks it
+  eq(info(meds(0, 1, 3, 4, 5, 6, 7, 9), 9).run, 1); // 2 covered, 8 is only 6 days later
+});
+
+test('shield: comes back 7 days after it was used', () => {
+  eq(info(meds(0, 1, 3, 4, 5, 6, 7, 8, 10), 10).run, 9);   // 2 covered, 9 covered (7 days later)
+  eq([info(meds(0, 1, 3), 5).shieldReady, info(meds(0, 1, 3), 5).shieldBackIn], [false, 4]);
+  eq([info(meds(0, 1, 3), 9).shieldReady, info(meds(0, 1, 3), 9).shieldBackIn], [true, 0]);
+});
+
+test('shield: today stays open, yesterday is covered, then the streak ends', () => {
+  eq(info(meds(0, 1, 2, 3, 4, 5), 6).run, 6);       // today not logged yet
+  eq(info(meds(0, 1, 2, 3, 4, 5), 7).run, 6);       // yesterday covered, today open
+  eq(info(meds(0, 1, 2, 3, 4, 5), 8).run, 0);       // two days in a row missed
+});
+
+test('shield: nothing to protect before a streak starts', () => {
+  const i = info(meds(5), 5);
+  eq([i.run, i.covered.size, i.shieldReady], [1, 0, true]);
+  eq(info([], 5).run, 0);
+});
+
+test('shield: each category has its own', () => {
+  const log = [...meds(0, 1, 3, 4), ...music(0, 1, 2, 3, 4)];
+  eq([info(log, 4).shieldReady, info(log, 4, 'mastery').shieldReady], [false, true]);
+});
+
+test('status: IN THE POCKET at 7 music days, gone when the streak breaks, warm-up does not count', () => {
+  eq(info(music(0, 1, 2, 3, 4, 5), 5, 'mastery').statusActive, false);
+  eq(info(music(0, 1, 2, 3, 4, 5, 6), 6, 'mastery').statusActive, true);
+  eq(info(music(0, 1, 2, 3, 4, 5, 6), 9, 'mastery').statusActive, false);
+  const warm = [0, 1, 2, 3, 4, 5, 6].map(n => entry('vocals', 'warmup', at(n)));
+  eq(info(warm, 6, 'mastery').run, 0);
+});
+
+test('status: FLOW STATE follows the meditation streak, and the quest finishes once', () => {
+  const q = CONFIG.QUESTS.find(x => x.id === 'inTouchWithin');
+  const seven = meds(0, 1, 2, 3, 4, 5, 6);
+  eq([info(seven, 6).statusActive, questProgress(q, seven, CONFIG, at(6)).complete], [true, true]);
+  eq([info(seven, 12).statusActive, questProgress(q, seven, CONFIG, at(12)).complete], [false, true]);   // status gone, quest stays done
+  eq(longestRun(seven, CONFIG, 'spirit'), 7);
+});
+
+test('quest XP: In Touch Within pays +500 to Spirit once, and loses it if a day is deleted', () => {
+  const seven = meds(0, 1, 2, 3, 4, 5, 6);
+  eq(regionStats(seven, CONFIG, at(6)).spirit.total, 7 * 50 + 500);
+  eq(regionStats(seven.slice(1), CONFIG, at(6)).spirit.total, 6 * 50);
+  eq(regionStats([...seven, ...meds(7, 8)], CONFIG, at(8)).spirit.total, 9 * 50 + 500);
+});
+
+test('streak row: rest cells sit between practice cells, 7 practice slots; 7+ shows the last 7 days', () => {
+  const cells = streakCells(info(meds(0, 1, 2, 4), 4));
+  eq(cells.length, 8);
+  eq(cells.map(c => (c.rest ? 'R' : c.done ? 'X' : '.')).join(''), 'XXXRX...');
+  const long = streakCells(info(meds(0, 1, 2, 3, 4, 5, 6, 8), 8));   // 7 is a rest day
+  eq([long.length, long[6].today, long.filter(c => c.rest).length], [7, true, 1]);
+  eq(streakCells(info([], 3)).length, 7);
+});
+
+test('past day: the stamp keeps the time of day and lands on the right game day, even just after midnight', () => {
+  for (const now of [new Date(2026, 10, 8, 20, 15).getTime(), new Date(2026, 10, 8, 2, 30).getTime(), new Date(2026, 2, 9, 3, 0).getTime()]) {
+    for (const n of [0, 1, 2, 7]) {
+      eq(gameDay(stampDaysAgo(now, n), CONFIG), gameDay(now, CONFIG) - n);
+      eq(new Date(stampDaysAgo(now, n)).getHours(), new Date(now).getHours());
+    }
+  }
+});
+
+test('past day: an entry stamped for an earlier day fills the gap in the streak', () => {
+  const gap = meds(0, 1, 3, 4);                                  // day 2 missed (covered by the shield)
+  eq(info(gap, 4).run, 4);
+  eq(info([...gap, entry('spirit', 'guided', stampDaysAgo(at(4), 2), { minutes: 10 })], 4).run, 5);   // day 2 filled in
 });
 
 // ----- techniques -----
 
 test('technique: duplicates ignore case and extra spaces', () => {
-  const log = [entry('spirit', 'book_new', at(0), { technique: 'Breath Counting' })];
+  const log = [entry('vocals', 'song', at(0), { technique: 'Breath Counting' })];
   eq(techniqueTaken(log, CONFIG, 'breath  counting '), true);
   eq(techniqueTaken(log, CONFIG, 'Body scan'), false);
 });
 
 test('technique: deleting the entry frees the name; a regular exercise never claims it', () => {
   eq(techniqueTaken([], CONFIG, 'Breath Counting'), false);
-  const regular = [entry('spirit', 'book', at(0), { technique: 'Breath Counting' })];
+  const regular = [entry('guitar', 'riff', at(0), { technique: 'Breath Counting' })];
   eq(techniqueTaken(regular, CONFIG, 'Breath Counting'), false);
 });
 
 test('technique: names are claimed per skill', () => {
   const song = [entry('vocals', 'song', at(0), { technique: 'Black Opium' })];
   eq(techniqueTaken(song, CONFIG, 'black  opium', 'vocals'), true);
-  eq(techniqueTaken(song, CONFIG, 'Black Opium', 'spirit'), false);
+  eq(techniqueTaken(song, CONFIG, 'Black Opium', 'guitar'), false);
   eq(techniqueTaken(song, CONFIG, 'Another song', 'vocals'), false);
 });
 
@@ -341,24 +458,22 @@ test('technique: names are claimed per skill', () => {
 
 const palworld = (log, claimed = {}) => rewardStates(log, claimed, CONFIG)[0].state;
 
-test('reward: locked at 6 days, unlocked at 7', () => {
-  eq(palworld(runsOn(0, 1, 2, 3, 4, 5)), 'locked');
-  eq(palworld(runsOn(0, 1, 2, 3, 4, 5, 6)), 'unlocked');
+test('reward: Back on Track is finished for good, so Palworld is unlocked, then claimed', () => {
+  eq(palworld([]), 'unlocked');
+  eq(palworld([], { palworld: 123 }), 'claimed');
 });
 
-test('reward: stays unlocked after the streak ends, relocks if the log loses a day', () => {
-  eq(palworld(runsOn(0, 1, 2, 3, 4, 5, 6, 20)), 'unlocked');
-  eq(palworld(runsOn(0, 1, 2, 4, 5, 6)), 'locked');
-});
-
-test('reward: claimed only applies once unlocked', () => {
-  eq(palworld(runsOn(0, 1, 2, 3, 4, 5, 6), { palworld: 123 }), 'claimed');
-  eq(palworld(runsOn(0), { palworld: 123 }), 'locked');
+test('reward: a streak quest unlocks at 7 practice days, a rest day does not count', () => {
+  const cfg = { ...CONFIG, REWARDS: [{ id: 'r', unlock: { type: 'quest', quest: 'inTouchWithin' } }] };
+  eq(rewardStates(meds(0, 1, 2, 3, 4, 5), {}, cfg)[0].state, 'locked');
+  eq(rewardStates(meds(0, 1, 2, 4, 5, 6), {}, cfg)[0].state, 'locked');     // 6 practice days + 1 rest day
+  eq(rewardStates(meds(0, 1, 2, 3, 4, 5, 6), {}, cfg)[0].state, 'unlocked');
+  eq(rewardStates(meds(0, 1, 2, 3, 4, 5, 6, 20), {}, cfg)[0].state, 'unlocked');   // stays after the streak ends
 });
 
 test('reward: level condition works for rewards added to the config', () => {
   const cfg = { ...CONFIG, REWARDS: [{ id: 'r', unlock: { type: 'level', region: 'spirit', level: 2 } }] };
-  const log = Array.from({ length: 4 }, (_, i) => entry('spirit', 'book_new', at(i)));
+  const log = Array.from({ length: 4 }, (_, i) => entry('spirit', 'unguided', at(i), { minutes: 30 }));
   eq(rewardStates(log.slice(1), {}, cfg)[0].state, 'locked');
   eq(rewardStates(log, {}, cfg)[0].state, 'unlocked');
 });
