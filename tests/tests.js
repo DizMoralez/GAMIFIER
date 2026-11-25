@@ -55,9 +55,9 @@ test('levels: progress inside a level', () => {
 test('xp: every action pays its flat amount', () => {
   const cases = [['fortune', 'recruit', 500], ['fortune', 'trial', 100], ['fortune', 'lesson', 50],
     ['fortune', 'retained', 100], ['spirit', 'guided', 50], ['spirit', 'unguided', 100],
-    ['guitar', 'setlist', 50], ['guitar', 'riff', 75], ['guitar', 'song', 150],
+    ['guitar', 'setlist', 90], ['guitar', 'riff', 75], ['guitar', 'song', 150],
     ['bass', 'riff', 75], ['bass', 'song', 150],
-    ['vocals', 'warmup', 25], ['vocals', 'setlist', 50], ['vocals', 'song', 150]];
+    ['vocals', 'warmup', 25], ['vocals', 'setlist', 90], ['vocals', 'song', 150]];
   for (const [region, action, xp] of cases) eq(totalXp([entry(region, action, at(0))]), xp);
 });
 
@@ -175,16 +175,16 @@ test('days: boundaries are local midnight, including DST change days', () => {
 // ----- streak bonus -----
 
 test('bonus: at 0 nothing changes', () => {
-  eq(totalXp(runsOn(0, 1, 2)), 150);
+  eq(totalXp(runsOn(0, 1, 2)), 270);
 });
 
 test('bonus: pays from day 2, once per day, resets after a gap', () => {
   const cfg = withBonus(10);
-  eq(totalXp(runsOn(0), cfg), 50);
-  eq(totalXp(runsOn(0, 1), cfg), 110);
-  eq(totalXp(runsOn(0, 1, 2), cfg), 170);
-  eq(totalXp([...runsOn(0), run(1, 9), run(1, 21)], cfg), 160);
-  eq(totalXp(runsOn(0, 1, 3), cfg), 160);
+  eq(totalXp(runsOn(0), cfg), 90);
+  eq(totalXp(runsOn(0, 1), cfg), 190);
+  eq(totalXp(runsOn(0, 1, 2), cfg), 290);
+  eq(totalXp([...runsOn(0), run(1, 9), run(1, 21)], cfg), 280);
+  eq(totalXp(runsOn(0, 1, 3), cfg), 280);
 });
 
 test('bonus: only quest entries get it', () => {
@@ -199,10 +199,10 @@ test('quest: any guitar or bass entry counts as a day', () => {
   eq(currentStreak(daysOf(log), dayOf(2)).length, 3);
 });
 
-test('setlist: 90 XP an hour with minutes, old entries without minutes keep 50', () => {
+test('setlist: 90 XP an hour with minutes, old entries without minutes count as one hour', () => {
   const xp = minutes => totalXp([entry('guitar', 'setlist', at(0), { minutes })]);
   eq([xp(60), xp(30), xp(20)], [90, 45, 30]);
-  eq(totalXp([entry('guitar', 'setlist', at(0))]), 50);
+  eq(totalXp([entry('guitar', 'setlist', at(0))]), 90);
 });
 
 test('practice: 60 XP an hour, prorated by minutes', () => {
@@ -228,24 +228,26 @@ test('warm-up: later setlist and practice that day pay x1.2, rounded', () => {
   const setlist = entry('vocals', 'setlist', at(0, 19));
   const practice = entry('vocals', 'practice', at(0, 20), { minutes: 45 });
   const s = scoreLog([practice, setlist, warm], CONFIG);
-  eq([s.get(warm.id), s.get(setlist.id), s.get(practice.id)], [25, 60, 54]);
+  eq([s.get(warm.id), s.get(setlist.id), s.get(practice.id)], [25, 108, 54]);
 });
 
-test('warm-up: no boost before it, the next day, on songs, or for other skills', () => {
+test('warm-up: covers the whole game day, even logged after practice; not the next day, on songs, or for other skills', () => {
   const xp = (log, i) => scoreLog(log, CONFIG).get(log[i].id);
-  eq(xp([entry('vocals', 'setlist', at(0, 17)), entry('vocals', 'warmup', at(0, 18))], 0), 50);
-  eq(xp([entry('vocals', 'warmup', at(0)), entry('vocals', 'setlist', at(1))], 1), 50);
+  eq(xp([entry('vocals', 'setlist', at(0, 17)), entry('vocals', 'warmup', at(0, 18))], 0), 108);
+  // practice 22:00, warm-up 00:56 the next calendar day: still the same game day (4:00 rollover)
+  eq(xp([entry('vocals', 'setlist', at(0, 22)), entry('vocals', 'warmup', at(1, 0))], 0), 108);
+  eq(xp([entry('vocals', 'warmup', at(0)), entry('vocals', 'setlist', at(1))], 1), 90);
   eq(xp([entry('vocals', 'warmup', at(0)), entry('vocals', 'song', at(0, 21), { technique: 'a' })], 1), 150);
   eq(xp([entry('vocals', 'warmup', at(0)), entry('guitar', 'setlist', at(0, 21), { minutes: 60 })], 1), 90);
-  eq(xp([entry('vocals', 'warmup', at(0, 23)), entry('vocals', 'setlist', at(1, 1))], 1), 60);
+  eq(xp([entry('vocals', 'warmup', at(0, 23)), entry('vocals', 'setlist', at(1, 1))], 1), 108);
 });
 
 test('warm-up: deleting it removes the boost, a second one changes nothing', () => {
   const warm = entry('vocals', 'warmup', at(0, 18));
   const setlist = entry('vocals', 'setlist', at(0, 20));
-  eq(totalXp([setlist]), 50);
-  eq(totalXp([warm, setlist]), 85);
-  eq(totalXp([warm, entry('vocals', 'warmup', at(0, 19)), setlist]), 110);
+  eq(totalXp([setlist]), 90);
+  eq(totalXp([warm, setlist]), 133);
+  eq(totalXp([warm, entry('vocals', 'warmup', at(0, 19)), setlist]), 158);
 });
 
 test('vocals setlist: 90 XP an hour in 15 min steps', () => {
@@ -480,6 +482,14 @@ test('reward: level condition works for rewards added to the config', () => {
   eq(rewardStates(log, {}, cfg)[0].state, 'unlocked');
 });
 
+test('reward: streak condition unlocks at N practice days and stays unlocked (MARIAM gear)', () => {
+  const streak = CONFIG.QUESTS.find(q => q.id === 'inTouchWithin').streak;
+  const cfg = { ...CONFIG, REWARDS: [{ id: 'r', unlock: { type: 'streak', streak, days: 7 } }] };
+  eq(rewardStates(meds(0, 1, 2, 3, 4, 5), {}, cfg)[0].state, 'locked');
+  eq(rewardStates(meds(0, 1, 2, 3, 4, 5, 6), {}, cfg)[0].state, 'unlocked');
+  eq(rewardStates(meds(0, 1, 2, 3, 4, 5, 6, 20), {}, cfg)[0].state, 'unlocked');
+});
+
 // ----- storage -----
 
 const fakeBackend = (initial = {}) => {
@@ -599,9 +609,9 @@ test('mariam portrait: byte-identical to the approved reference/mariam_avatar.sv
 });
 
 test('mariam xp: every action pays its amount', () => {
-  const cases = [['vocals', 'warmup', 25], ['vocals', 'setlist', 50], ['vocals', 'song', 100], ['vocals', 'featured', 50],
-    ['violin', 'setlist', 50], ['violin', 'riff', 75], ['violin', 'song', 150], ['violin', 'featured', 50],
-    ['bass', 'setlist', 50], ['bass', 'song', 100],
+  const cases = [['vocals', 'warmup', 25], ['vocals', 'setlist', 90], ['vocals', 'song', 100], ['vocals', 'featured', 50],
+    ['violin', 'setlist', 90], ['violin', 'riff', 75], ['violin', 'song', 150], ['violin', 'featured', 50],
+    ['bass', 'setlist', 90], ['bass', 'song', 100],
     ['studio', 'idea', 10], ['studio', 'record', 50], ['studio', 'post', 100]];
   for (const [region, action, xp] of cases) eq([region, action, mTotal([entry(region, action, at(0))])], [region, action, xp]);
   for (const r of ['vocals', 'violin', 'bass']) eq(mTotal([entry(r, 'practice', at(0), { minutes: 45 })]), 45);
@@ -613,16 +623,16 @@ test('mariam xp: every action pays its amount', () => {
 test('mariam boost: a vocal warm-up gives x1.2 to practice, setlist and band in vocals, violin and bass that day', () => {
   const log = [entry('vocals', 'warmup', at(0, 9)), entry('violin', 'practice', at(0, 10), { minutes: 60 }),
     entry('bass', 'setlist', at(0, 11)), entry('vocals', 'setlist', at(0, 12)), entry('vocals', 'band', at(0, 13), { minutes: 60 })];
-  eq(mXp(log), [25, 72, 60, 60, 180]);
+  eq(mXp(log), [25, 72, 108, 108, 180]);
 });
 
-test('mariam boost: not before the warm-up, not the next day, not on songs, riffs, featured or studio; no stacking', () => {
-  eq(mXp([entry('violin', 'practice', at(0, 8), { minutes: 60 }), entry('vocals', 'warmup', at(0, 9))]), [60, 25]);
-  eq(mXp([entry('vocals', 'warmup', at(0, 9)), entry('violin', 'setlist', at(1, 9))]), [25, 50]);
+test('mariam boost: covers the whole day even when logged after, not the next day, not on songs, riffs, featured or studio; no stacking', () => {
+  eq(mXp([entry('violin', 'practice', at(0, 8), { minutes: 60 }), entry('vocals', 'warmup', at(0, 9))]), [72, 25]);
+  eq(mXp([entry('vocals', 'warmup', at(0, 9)), entry('violin', 'setlist', at(1, 9))]), [25, 90]);
   eq(mXp([entry('vocals', 'warmup', at(0, 9)), entry('violin', 'song', at(0, 10), { technique: 'A' }),
     entry('violin', 'riff', at(0, 11), { technique: 'B' }), entry('violin', 'featured', at(0, 12)), entry('studio', 'edit', at(0, 13), { minutes: 60 })]),
   [25, 150, 75, 50, 120]);
-  eq(mXp([entry('vocals', 'warmup', at(0, 9)), entry('vocals', 'warmup', at(0, 10)), entry('violin', 'setlist', at(0, 11))]), [25, 0, 60]);
+  eq(mXp([entry('vocals', 'warmup', at(0, 9)), entry('vocals', 'warmup', at(0, 10)), entry('violin', 'setlist', at(0, 11))]), [25, 0, 108]);
 });
 
 test('mariam boost: GAMIFIER keeps its vocals-only warm-up', () => {
@@ -656,6 +666,15 @@ test('mariam streaks: music skips the warm-up, counts violin and bass; TikTok co
   const tiktok = log => streakInfo(log, M, 'studio', at(2)).run;
   eq(tiktok([entry('studio', 'idea', at(0), { title: 'a' }), entry('studio', 'record', at(1)), entry('studio', 'edit', at(2), { minutes: 15 })]), 0);
   eq(tiktok(posts(0, 1, 2)), 3);
+});
+
+test('mariam gear: Bow and Rosin Lv 2 are violin gear, locked until a 7-day MUSIC streak, warm-ups do not count', () => {
+  const states = log => rewardStates(log, {}, M).map(r => `${r.id}:${r.gear}:${r.state}`).join(' ');
+  const days = (...d) => d.map(i => entry('violin', 'practice', at(i), { minutes: 30 }));
+  eq(states(days(0, 1, 2, 3, 4, 5)), 'bowLv2:violin:locked rosinLv2:violin:locked');
+  eq(states([...days(0, 1, 2, 3, 4, 5), entry('vocals', 'warmup', at(6))]), 'bowLv2:violin:locked rosinLv2:violin:locked');
+  eq(states(days(0, 1, 2, 3, 4, 5, 6)), 'bowLv2:violin:unlocked rosinLv2:violin:unlocked');
+  eq(states(days(0, 1, 2, 3, 4, 5, 6, 30)), 'bowLv2:violin:unlocked rosinLv2:violin:unlocked');
 });
 
 test('mariam shield: one missed post day is covered, a second one inside 7 days breaks it', () => {

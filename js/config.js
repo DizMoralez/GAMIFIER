@@ -11,7 +11,7 @@ const SONG = {
 };
 
 export const CONFIG = {
-  VERSION: '1.11',
+  VERSION: '1.12',
   CHARACTER: 'YANCHI',
   // Player identity: app name (footer, backup file name, page title), home screen description,
   // and the prefix of every key this app keeps on the device (each player has their own).
@@ -68,8 +68,8 @@ export const CONFIG = {
       name: 'GUITAR',
       skill: 'Guitar',
       actions: [
-        // xp: what an old Setlist Run without minutes still earns (they were flat before 1.02).
-        { id: 'setlist', label: 'Setlist Run', sub: 'BLACK OPIUM and more, 90 XP an hour', perHour: 90, minutes: true, xp: 50 },
+        // xp: what an old Setlist Run without minutes earns: counted as one hour (they were flat before 1.02, then re-scored to 90 in 1.12).
+        { id: 'setlist', label: 'Setlist Run', sub: 'BLACK OPIUM and more, 90 XP an hour', perHour: 90, minutes: true, xp: 90 },
         // perHour: XP is prorated by the minutes logged (manual or from the timer).
         { id: 'practice', label: 'Practice guitar', sub: '60 XP an hour', perHour: 60, minutes: true },
         BAND_ACTION,
@@ -97,7 +97,7 @@ export const CONFIG = {
         { id: 'warmup', label: 'Warm-up', sub: '+20% on practice, setlist and band practice today', xp: 25,
           boost: { multiplier: 1.2, on: ['setlist', 'practice', 'band'] } },
         // stepper: asks for the minutes with "+" and "-" buttons (from min, in steps). xp: old entries without minutes.
-        { id: 'setlist', label: 'Setlist Run', sub: '90 XP an hour, 15 min steps from 30 min', perHour: 90, minutes: true, xp: 50,
+        { id: 'setlist', label: 'Setlist Run', sub: '90 XP an hour, 15 min steps from 30 min', perHour: 90, minutes: true, xp: 90,
           stepper: { min: 30, step: 15 } },
         { id: 'practice', label: 'Practice', sub: '60 XP an hour', perHour: 60, minutes: true },
         SONG,

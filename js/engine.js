@@ -251,7 +251,12 @@ export function boostFor(cfg, regionId) {
 export function scoreLog(log, cfg) {
   const days = questDays(log, cfg);
   const bonusPaid = new Set();
+  // Warm-up days: the boost covers the whole game day, whichever order the entries were logged in.
   const warmed = new Set();
+  for (const e of log) {
+    const a = findAction(cfg, e.region, e.action);
+    if (a && a.boost) warmed.add(`${e.region}|${gameDay(e.ts, cfg)}`);
+  }
   const onceDone = new Set();
   const scores = new Map();
   for (const e of [...log].sort((a, b) => a.ts - b.ts)) {
@@ -264,10 +269,9 @@ export function scoreLog(log, cfg) {
       if (onceDone.has(key)) xp = 0;
       onceDone.add(key);
     }
-    // Warm-up boost: a boost action, logged earlier the same game day, multiplies later XP in the skills it covers.
+    // Warm-up boost: a boost action logged the same game day multiplies the XP in the skills it covers.
     const boost = boostFor(cfg, e.region);
     if (action && boost && boost.on.includes(action.id) && warmed.has(`${boost.source}|${day}`)) xp = Math.round(xp * boost.multiplier);
-    if (action && action.boost) warmed.add(`${e.region}|${day}`);
     if (cfg.STREAK_BONUS_XP > 0 && inStreak(cfg, e)) {
       const day = gameDay(e.ts, cfg);
       if (!bonusPaid.has(day)) {
@@ -375,6 +379,7 @@ function isUnlocked(unlock, log, cfg, roster) {
     if (quest.type === 'count') return questCount(quest, log) >= quest.target;
     return longestRun(log, cfg, quest.streak, false) >= quest.days;
   }
+  if (unlock.type === 'streak') return longestRun(log, cfg, unlock.streak, false) >= unlock.days;
   if (unlock.type === 'level') {
     return regionStats(log, cfg, 0)[unlock.region].level >= unlock.level;
   }

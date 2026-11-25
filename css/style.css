@@ -355,9 +355,14 @@ dialog input:focus { outline: 2px solid var(--ink); outline-offset: 1px; }
 .stepper-value { flex: 1; text-align: center; font-size: 18px; }
 .stepper-xp { text-align: center; margin-bottom: 8px; }
 
-/* Optional start and end times in the logging dialogs */
+/* Length chips and the optional start time in the logging dialogs */
+.dur { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 8px; }
+.dur .dur-chip { justify-content: center; padding: 10px 4px; min-height: 44px; }
 .when-hint { margin-top: 12px; }
-.when { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.when-row { display: flex; align-items: center; gap: 8px; }
+.when-label { font-weight: 600; margin-right: auto; }
+.when-colon { font-weight: 600; }
+dialog select { flex: none; width: 5.2em; min-height: 44px; padding: 6px 8px; font: 400 18px var(--body); color: var(--ink); background: #fff; border: 3px solid var(--ink); border-radius: 4px; }
 
 /* Folded skill cards on the Mastery screen */
 .fold { display: block; width: 100%; text-align: left; padding: 0; }
@@ -395,3 +400,12 @@ dialog input:focus { outline: 2px solid var(--ink); outline-offset: 1px; }
 .rep { flex: none; display: flex; gap: 4px; }
 .rep-pip { display: grid; place-items: center; width: 24px; height: 24px; font: 400 9px/1 var(--title); color: var(--ink-soft); background: #e4e4e2; border: 2px solid var(--box-line); border-radius: 3px; }
 .rep-pip.done { color: var(--ink); background: var(--c); border-color: var(--ink); box-shadow: 0 0 6px var(--c); }
+
+/* Reward cards (pixel art) in the Vault and the GEAR row of a skill drop-down */
+.reward-art, .gear-art { image-rendering: pixelated; image-rendering: crisp-edges; display: block; }
+.reward-art { width: 224px; max-width: 100%; height: auto; margin: 0 auto; }
+.reward.locked .reward-art { filter: none; }
+.gear { display: flex; flex-direction: column; gap: 6px; padding: 8px 12px 12px; }
+.gear-label { font-family: 'Press Start 2P', monospace; font-size: 10px; letter-spacing: 1px; }
+.gear-items { display: grid; grid-template-columns: repeat(auto-fill, minmax(112px, 1fr)); gap: 8px; }
+.gear-art { width: 100%; height: auto; }

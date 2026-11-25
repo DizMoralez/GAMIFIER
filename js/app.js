@@ -301,6 +301,14 @@ const comboPicks = id => {
   })).join('')}</section>`;
 };
 
+// GEAR: rewards with `gear: <skill>` show in that skill's drop-down; locked art until unlocked.
+function gearRow(skill) {
+  const items = rewardStates(data.log, data.claimed, CONFIG, scholars()).filter(r => r.gear === skill && r.art);
+  if (!items.length) return '';
+  return `<span class="gear"><span class="gear-label">GEAR</span><span class="gear-items">${items.map(r =>
+    `<img class="gear-art" src="${r.state === 'locked' ? r.artLocked : r.art}" alt="${esc(r.title)}${r.state === 'locked' ? ' (locked)' : ''}">`).join('')}</span></span>`;
+}
+
 const openFolds = new Set();   // skills unfolded on the Mastery screen; all folded on entry
 
 function groupView(id, stats) {
@@ -312,6 +320,7 @@ function groupView(id, stats) {
     return `<section class="box card card-static skill-card" data-region="${k}">
       <button class="fold" data-act="fold" data-id="${k}" aria-expanded="${open}">${regionCardInner(k, stats)}</button>
       ${open ? `<span class="card-actions">${region.actions.filter(a => !a.hidden).map(a => actionPick(k, a)).join('')}</span>` : ''}
+      ${open ? gearRow(k) : ''}
     </section>`;
   }).join('');
   const locked = group.skills.filter(k => isLocked(k) && !CONFIG.REGIONS[k].unlockable);
@@ -446,6 +455,7 @@ function vaultView() {
       claimed: '<span class="tag">CLAIMED</span>',
     }[r.state];
     return `<section class="box reward ${r.state}">
+      ${r.art ? `<img class="reward-art" src="${r.state === 'locked' ? r.artLocked : r.art}" alt="${esc(r.title)}">` : ''}
       <h2 class="reward-title">${esc(r.title)}</h2>
       <p class="dim">${esc(r.requirement)}</p>
       ${foot}
@@ -805,29 +815,35 @@ function logFeatured(regionId, action, featured) {
   logGroup(entries, `${action.label} + ${findAction(CONFIG, featured, action.feature.action).label}`, ts);
 }
 
-const timeFields = () => `<p class="dim when-hint">Forgot the timer? Set the times instead. The end is when it finished.</p>
-  <div class="when">
-    <label>Start <input id="t-start" type="time"></label>
-    <label>End <input id="t-end" type="time"></label>
+// Length chips: each tap adds to the length, so 30 + 30 is an hour. RESET clears it.
+const DURATIONS = [5, 10, 15, 30, 45, 60];
+const durationChips = () => `<div class="dur">${
+  DURATIONS.map(m => `<button type="button" class="action dur-chip" data-dialog="dur${m}">+${m === 60 ? '1 HR' : m}</button>`).join('')
+}<button type="button" class="action dur-chip" data-dialog="durReset">RESET</button></div>`;
+const durationHandlers = (add, reset) => ({ ...Object.fromEntries(DURATIONS.map(m => [`dur${m}`, () => add(m)])), durReset: reset });
+
+// Optional start time as two selects (a native time input clipped its minutes on the pixel font).
+// Blank = it finished just now.
+const pad2 = n => String(n).padStart(2, '0');
+const timeOptions = count => `<option value="">--</option>${Array.from({ length: count }, (_, n) => `<option value="${n}">${pad2(n)}</option>`).join('')}`;
+const timeFields = () => `<p class="dim when-hint">Started earlier? Pick the start time. Leave it blank if you just finished.</p>
+  <div class="when-row"><span class="when-label">Start</span>
+    <select id="t-sh" aria-label="Start hour">${timeOptions(24)}</select>
+    <span class="when-colon">:</span>
+    <select id="t-sm" aria-label="Start minute">${timeOptions(60)}</select>
   </div>`;
 
-// null when both are blank, { error } when unusable, otherwise { minutes, ts } (ts = the end time).
-function readTimeRange(min, max = 720) {
-  const s = $('#t-start').value;
-  const e = $('#t-end').value;
-  if (!s && !e) return null;
-  if (!s || !e) return { error: 'Fill both the start and the end, or neither.' };
+// null when no start is picked, { error } when unusable, otherwise { ts }: the entry is dated at start + length
+// (when it finished), never in the future.
+function readStart(minutes) {
+  const h = $('#t-sh').value;
+  const m = $('#t-sm').value;
+  if (h === '' && m === '') return null;
+  if (h === '') return { error: 'Pick the start hour too.' };
   const now = new Date();
-  const [eh, em] = e.split(':').map(Number);
-  const [sh, sm] = s.split(':').map(Number);
-  const end = new Date(now.getFullYear(), now.getMonth(), now.getDate(), eh, em);
-  if (end.getTime() > now.getTime() + 60000) end.setDate(end.getDate() - 1); // not in the future, so yesterday
-  const start = new Date(end.getFullYear(), end.getMonth(), end.getDate(), sh, sm);
-  if (start.getTime() >= end.getTime()) start.setDate(start.getDate() - 1); // crossed midnight
-  const minutes = Math.round((end.getTime() - start.getTime()) / 60000);
-  if (minutes < min) return { error: `That is under the minimum of ${min} min.` };
-  if (minutes > max) return { error: `That is over ${max / 60} hours. Check the times.` };
-  return { minutes, ts: Math.min(end.getTime(), Date.now()) };
+  const start = new Date(now.getFullYear(), now.getMonth(), now.getDate(), Number(h), Number(m || 0));
+  if (start.getTime() > now.getTime() + 60000) start.setDate(start.getDate() - 1); // not in the future, so yesterday
+  return { ts: Math.min(start.getTime() + (minutes || 0) * 60000, Date.now()) };
 }
 
 // Fixed lengths, no timer (meditation): one button per length, each shows its XP.
@@ -864,8 +880,9 @@ function openTimedDialog(regionId, action) {
     <div class="stack">
       <button type="button" class="action" data-dialog="start">${ARROW}START TIMER</button>
     </div>
-    ${askMinutes ? `<label>Or enter the minutes
-      <input id="minutes" type="number" inputmode="numeric" min="${min}" max="720" autocomplete="off"></label>` : ''}
+    <label>Length in minutes
+      <input id="minutes" type="number" inputmode="numeric" min="${min}" max="720" autocomplete="off"></label>
+    ${durationChips()}
     ${timeFields()}
     <p class="error" id="dialog-error"></p>
     ${noteField('')}
@@ -874,24 +891,24 @@ function openTimedDialog(regionId, action) {
       ${CANCEL}
     </div>`, {
     start: () => startTimer(regionId, action),
+    ...durationHandlers(
+      m => { const el = $('#minutes'); el.value = Math.min(720, (Math.round(Number(el.value)) || 0) + m); },
+      () => { $('#minutes').value = ''; },
+    ),
     submit() {
       const extra = noteValue();
-      const range = readTimeRange(min);
+      const minutes = Math.round(Number($('#minutes').value)) || 0;
+      if (askMinutes && !(minutes >= min)) {
+        $('#dialog-error').textContent = min > 1 ? `Needs ${min} minutes or more, or start the timer.` : 'Enter the length, or start the timer.';
+        return;
+      }
+      const range = readStart(minutes);
       if (range && range.error) {
         $('#dialog-error').textContent = range.error;
         return;
       }
-      if (range) {
-        extra.minutes = range.minutes;
-        extra.ts = range.ts;
-      } else if (askMinutes) {
-        const minutes = Math.round(Number($('#minutes').value));
-        if (!(minutes >= min)) {
-          $('#dialog-error').textContent = min > 1 ? `Needs ${min} minutes or more, or start the timer.` : 'Enter the minutes, or start the timer.';
-          return;
-        }
-        extra.minutes = minutes;
-      }
+      if (minutes > 0) extra.minutes = minutes;
+      if (range) extra.ts = range.ts;
       closeDialog();
       logEntry(regionId, action.id, extra);
     },
@@ -912,13 +929,13 @@ function previewXp(parts, minutes) {
 function openStepperDialog({ title, sub, stepper, preview, onLog }) {
   const max = stepper.max || 720;
   let minutes = stepper.start || stepper.min;
-  const show = m => (stepper.unit === 'hours' ? `${m / 60} h` : `${m} min`);
+  let fresh = true; // the first chip tap replaces the default length, later ones add to it
+  const show = m => (stepper.unit === 'hours' && m >= 60 ? (m % 60 ? `${Math.floor(m / 60)} h ${m % 60} min` : `${m / 60} h`) : `${m} min`);
   const refresh = () => {
-    const range = readTimeRange(stepper.min, max);
-    const timed = range && !range.error;
-    $('#step-value').textContent = timed ? `${range.minutes} min` : show(minutes);
-    $('#step-xp').textContent = `+${preview(timed ? range.minutes : minutes)} XP`;
+    $('#step-value').textContent = show(minutes);
+    $('#step-xp').textContent = `+${preview(minutes)} XP`;
   };
+  const set = m => { minutes = Math.max(0, Math.min(max, m)); refresh(); };
   openDialog(`
     <h2 class="title">${esc(title)}</h2>
     <p class="dim">${esc(sub)}</p>
@@ -928,6 +945,7 @@ function openStepperDialog({ title, sub, stepper, preview, onLog }) {
       <button type="button" class="action step" data-dialog="plus" aria-label="More">+</button>
     </div>
     <p class="dim num stepper-xp" id="step-xp"></p>
+    ${durationChips()}
     ${timeFields()}
     <p class="error" id="dialog-error"></p>
     ${noteField('')}
@@ -935,22 +953,28 @@ function openStepperDialog({ title, sub, stepper, preview, onLog }) {
       <button type="submit" class="action" data-dialog="submit">${ARROW}LOG</button>
       ${CANCEL}
     </div>`, {
-    minus() { minutes = Math.max(stepper.min, minutes - stepper.step); refresh(); },
-    plus() { minutes = Math.min(max, minutes + stepper.step); refresh(); },
+    minus() { fresh = false; set(Math.max(stepper.min, minutes - stepper.step)); },
+    plus() { fresh = false; set(minutes + stepper.step); },
+    ...durationHandlers(
+      m => { set(fresh ? m : minutes + m); fresh = false; },
+      () => { fresh = false; set(0); },
+    ),
     submit() {
       const extra = noteValue();
-      const range = readTimeRange(stepper.min, max);
+      if (minutes < stepper.min) {
+        $('#dialog-error').textContent = `Needs ${stepper.min} minutes or more.`;
+        return;
+      }
+      const range = readStart(minutes);
       if (range && range.error) {
         $('#dialog-error').textContent = range.error;
         return;
       }
       closeDialog();
-      if (range) onLog(range.minutes, { ...extra, ts: range.ts });
-      else onLog(minutes, extra);
+      onLog(minutes, range ? { ...extra, ts: range.ts } : extra);
     },
     cancel: closeDialog,
   });
-  for (const id of ['#t-start', '#t-end']) $(id).addEventListener('input', refresh);
   refresh();
 }
 
