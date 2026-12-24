@@ -117,7 +117,7 @@ export const CONFIG = {
 
   // The roster on the Scholars screen starts with these (edit there, not here).
   // ROSTER_REGION: the region whose screen links to the Scholars roster. Leave both out to turn the roster off.
-  SCHOLARS: ['Aruzhan', 'Shamil', 'Dmitry', 'Ariana'],
+  SCHOLARS: [],   // real names stay out of this public repo: the roster lives in your synced data
   ROSTER_REGION: 'fortune',
 
   // Combos: one button on a group screen that logs one entry per skill at once. The entries are
