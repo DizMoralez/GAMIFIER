@@ -1,6 +1,17 @@
 # GAMIFIER v1
 
-Phone-first PWA: a real-life RPG habit logger with three regions: Fortune (School), Spirit (meditation) and Mastery (guitar, bass and vocals). Quests show on the home screen. Plain HTML, CSS and JS with no build step and no backend. Data stays on the device.
+Phone-first PWA: a real-life RPG habit logger with three regions: Fortune (School), Spirit (meditation) and Mastery (guitar, bass and vocals). Quests show on the home screen. Plain HTML, CSS and JS with no build step. Data stays on the device unless you connect sync.
+
+## Sync (optional)
+
+Outside Claude the app can keep its log in your own Google Sheet, so the phone and the computer match.
+
+1. Make an empty Google Sheet. Open Extensions > Apps Script and paste in `server/Code.gs`.
+2. Choose `setup` next to Run, press Run, allow access, and copy the key from the log.
+3. Deploy > New deployment > Web app. Execute as: Me. Who has access: Anyone. Copy the address ending in `/exec`.
+4. In the app: Settings > SYNC > CONNECT, and paste both.
+
+The address and key stay on the device. Never put them in this repo.
 
 ## Run locally
 
@@ -33,7 +44,8 @@ The repo root is YANCHI's PWA and runs with no build step. Mariam's game (MARIAM
 - `js/config.js`: XP, levels, streak bonus, quests and rewards. This is the file to edit.
 - `js/engine.js`: pure game rules. Everything is derived from the log.
 - `js/icons.js`: pixel icons for statuses (flower, note) and the shield.
-- `js/storage.js`: the only code that touches localStorage.
+- `js/storage.js`: the saved data on the device (app.js also keeps the timer and sync queue there).
+- `js/sync.js`: the Google Sheet connection. `server/Code.gs` is the script it talks to.
 - `js/app.js`: screens and events.
 - `sw.js`: offline cache. If you add a file the app needs, add it to `FILES` here too.
 - `tools/draw_portrait.py`: draws YANCHI's 32x32 chibi portrait (the old 96x96 bust is `tools/draw_portrait_anime.py`) and writes `js/sprite.js`. Edit this, not `sprite.js`.
@@ -41,7 +53,7 @@ The repo root is YANCHI's PWA and runs with no build step. Mariam's game (MARIAM
 
 ## Version
 
-Current: 1.11. `VERSION` in `js/config.js` shows at the bottom of Settings; `CACHE` in `sw.js` carries it too.
+Current: 1.13. `VERSION` in `js/config.js` shows at the bottom of Settings; `CACHE` in `sw.js` carries it too.
 
 ## Updating
 

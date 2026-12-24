@@ -13,7 +13,7 @@ PLAYERS = {
     'mariam': {'config': 'players/mariam/config.js', 'sprite': 'players/mariam/sprite.js',
                'manifest': 'players/mariam/manifest.json', 'icons': 'players/mariam/icons'},
 }
-CORE = ['js/engine.js', 'js/storage.js', 'js/icons.js', 'js/app.js']
+CORE = ['js/engine.js', 'js/storage.js', 'js/icons.js', 'js/sync.js', 'js/app.js']
 
 
 def config_value(src, key):
@@ -23,7 +23,7 @@ def config_value(src, key):
 
 def inline_html(player):
     p = PLAYERS[player]
-    order = ['shared/band.js', p['config'], CORE[0], CORE[1], p['sprite'], CORE[2], CORE[3]]
+    order = ['shared/band.js', p['config'], CORE[0], CORE[1], p['sprite'], CORE[2], CORE[3], CORE[4]]
     parts = []
     for path in order:
         src = (ROOT / path).read_text()

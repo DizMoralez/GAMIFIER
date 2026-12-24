@@ -6,6 +6,7 @@ import {
 import { createStore, parseBackup, toBackupJson } from './storage.js';
 import { spriteSvg } from './sprite.js';
 import { iconSvg } from './icons.js';
+import { readSyncConfig, sheetDb } from './sync.js';
 
 // Every key this app keeps on the device starts with the player's prefix, so two players' apps never collide.
 const KEY = name => `${CONFIG.STORAGE_PREFIX}.${name}`;
@@ -482,7 +483,23 @@ function settingsView() {
       <button class="action" data-act="export">${ARROW}EXPORT BACKUP</button>
       <button class="action" data-act="import">${ARROW}IMPORT BACKUP</button>
     </section>
+    ${syncSection()}
     <p class="version num">${esc(CONFIG.APP_NAME)} v${esc(CONFIG.VERSION)}</p>`;
+}
+
+// Private sync for the app outside Claude. Inside Claude the artifact database does the job.
+function syncSection() {
+  if (window.claude) return '';
+  const config = loadSyncConfig();
+  return `<section class="box stack">
+      <h2 class="title">SYNC</h2>
+      ${config
+    ? `<p class="dim">Connected to your Google Sheet. ${syncError ? esc(syncError) : ''}</p>
+      <button class="action" data-act="syncNow">${ARROW}SYNC NOW</button>
+      <button class="action" data-act="syncOff">${ARROW}DISCONNECT</button>`
+    : `<p class="dim">Keeps your log in your own Google Sheet, so your devices match.</p>
+      <button class="action" data-act="syncDialog">${ARROW}CONNECT</button>`}
+    </section>`;
 }
 
 // ----- render -----
@@ -708,7 +725,8 @@ const keepTimer = t => {
 };
 const saveTimer = t => {
   keepTimer(t);
-  cloudWrite(cloud => cloud.doc('meta/timer').set({ timer: t }));
+  if (cloud) cloudWrite(c => c.doc('meta/timer').set({ timer: t }), () => enqueueFlag('timer'));
+  else enqueueFlag('timer');
 };
 let timer = loadTimer();
 const clock = ms => {
@@ -1022,14 +1040,25 @@ function logGroup(entries, label, ts) {
 
 // ----- cloud sync -----
 
-// When the page runs as a Claude artifact it has a shared database, so the phone
-// and the computer see the same log. Anywhere else this stays off and everything
-// lives in localStorage as before. The database is the source of truth once on:
+// When the page runs as a Claude artifact it has a shared database, and anywhere else
+// it can be connected to a private Google Sheet (js/sync.js), so the phone and the
+// computer see the same log. With neither, everything lives in localStorage.
+// The shared copy is the source of truth once on:
 // each entry is one document in `log`, claimed rewards and backup time are in
 // `meta/state`, and a running timer is in `meta/timer`.
 let cloud = null;
 let syncState = 'loading';   // loading | on | device | waiting
 let writeQueue = Promise.resolve();
+let syncError = '';
+
+const SYNC_KEY = KEY('sync');
+function loadSyncConfig() {
+  try { return JSON.parse(localStorage.getItem(SYNC_KEY)) || null; } catch (err) { return null; }
+}
+// Set after the first successful connect. Only then are offline changes to claimed rewards,
+// the roster and the timer pushed, so a fresh device never overwrites them with its blanks.
+const SYNCED_KEY = KEY('synced');
+const hasSynced = () => { try { return !!localStorage.getItem(SYNCED_KEY); } catch (err) { return false; } };
 
 // Changes made while the cloud is out of reach wait here (in localStorage, so they survive
 // a closed app) and go up on the next connect or app resume. { set: {id: entry}, del: [id] }
@@ -1041,7 +1070,15 @@ function writeQueueStore(q) {
   try { localStorage.setItem(QUEUE_KEY, JSON.stringify(q)); } catch (err) { /* memory only */ }
 }
 let pending = readQueue();
-const pendingCount = () => Object.keys(pending.set).length + pending.del.length;
+const pendingCount = () => Object.keys(pending.set).length + pending.del.length + (pending.meta ? 1 : 0) + (pending.timer ? 1 : 0);
+// A change to meta/state or the timer that could not be sent: the current value goes up later.
+function enqueueFlag(name) {
+  if (!hasSynced()) return;
+  pending[name] = true;
+  writeQueueStore(pending);
+  syncState = 'waiting';
+  updateSyncLine();
+}
 function enqueue(kind, e) {
   if (kind === 'set') { pending.set[e.id] = e; pending.del = pending.del.filter(id => id !== e.id); }
   else { delete pending.set[e]; if (!pending.del.includes(e)) pending.del.push(e); }
@@ -1060,7 +1097,7 @@ function updateSyncLine() {
   if (el) el.textContent = `${CONFIG.APP_NAME} v${CONFIG.VERSION} · ${syncLabel()}`;
 }
 
-function cloudWrite(job, onFail) {
+function cloudWrite(job, onFail = () => {}) {
   writeQueue = writeQueue.then(() => job(cloud)).catch(() => {
     onFail();
     toast('Saved on this device. It syncs when the connection is back.');
@@ -1070,25 +1107,40 @@ function cloudWrite(job, onFail) {
 function syncOut(before, after) {
   const had = new Set(before.log.map(e => e.id));
   const has = new Set(after.log.map(e => e.id));
-  for (const e of after.log) {
-    if (had.has(e.id)) continue;
-    if (cloud) cloudWrite(c => c.doc(`log/${e.id}`).set(e), () => enqueue('set', e));
-    else enqueue('set', e);
+  const added = after.log.filter(e => !had.has(e.id));
+  const removed = before.log.filter(e => !has.has(e.id)).map(e => e.id);
+  const meta = JSON.stringify(before.claimed) !== JSON.stringify(after.claimed) || before.lastBackupAt !== after.lastBackupAt
+    || JSON.stringify(before.scholars) !== JSON.stringify(after.scholars)
+    || JSON.stringify(before.unlocked) !== JSON.stringify(after.unlocked) || before.workingOn !== after.workingOn;
+  const keep = () => {
+    for (const e of added) enqueue('set', e);
+    for (const id of removed) enqueue('del', id);
+  };
+  if (!cloud) {
+    keep();
+    if (meta) enqueueFlag('meta');
+    return;
   }
-  for (const e of before.log) {
-    if (has.has(e.id)) continue;
-    if (cloud) cloudWrite(c => c.doc(`log/${e.id}`).delete(), () => enqueue('del', e.id));
-    else enqueue('del', e.id);
+  if (cloud.batch) {   // one request for the whole change, so linked entries travel together
+    const writes = [...added.map(e => ({ path: `log/${e.id}`, data: e })), ...removed.map(id => ({ path: `log/${id}`, data: null }))];
+    if (writes.length) cloudWrite(c => c.batch(writes), keep);
+  } else {
+    for (const e of added) cloudWrite(c => c.doc(`log/${e.id}`).set(e), () => enqueue('set', e));
+    for (const id of removed) cloudWrite(c => c.doc(`log/${id}`).delete(), () => enqueue('del', id));
   }
-  if (cloud && (JSON.stringify(before.claimed) !== JSON.stringify(after.claimed) || before.lastBackupAt !== after.lastBackupAt
-      || JSON.stringify(before.scholars) !== JSON.stringify(after.scholars)
-      || JSON.stringify(before.unlocked) !== JSON.stringify(after.unlocked) || before.workingOn !== after.workingOn)) {
-    cloudWrite(c => c.doc('meta/state').set(metaDoc(after)), () => {});
-  }
+  if (meta) cloudWrite(c => c.doc('meta/state').set(metaDoc(after)), () => enqueueFlag('meta'));
 }
 
 // Sends everything waiting in the queue. Throws if the cloud refuses, keeping the rest queued.
 async function flushQueue(db) {
+  if (db.batch) {
+    const sets = Object.values(pending.set);
+    const dels = [...pending.del];
+    await db.batch([...sets.map(e => ({ path: `log/${e.id}`, data: e })), ...dels.map(id => ({ path: `log/${id}`, data: null }))]);
+    for (const e of sets) if (pending.set[e.id] === e) delete pending.set[e.id];
+    pending.del = pending.del.filter(id => !dels.includes(id));
+    writeQueueStore(pending);
+  }
   for (const id of Object.keys(pending.set)) {
     await db.doc(`log/${id}`).set(pending.set[id]);
     delete pending.set[id];
@@ -1097,6 +1149,16 @@ async function flushQueue(db) {
   while (pending.del.length) {
     await db.doc(`log/${pending.del[0]}`).delete();
     pending.del.shift();
+    writeQueueStore(pending);
+  }
+  if (pending.meta) {
+    await db.doc('meta/state').set(metaDoc(data));
+    delete pending.meta;
+    writeQueueStore(pending);
+  }
+  if (pending.timer) {
+    await db.doc('meta/timer').set({ timer });
+    delete pending.timer;
     writeQueueStore(pending);
   }
 }
@@ -1120,51 +1182,72 @@ const metaDoc = d => ({
 });
 
 let subscribed = false;
+let connecting = false;
+let unsubscribe = [];
+
+async function openDb() {
+  const fromClaude = await window.claude?.use?.('db');
+  if (fromClaude) return fromClaude;
+  const config = loadSyncConfig();
+  return config ? sheetDb(config) : null;
+}
+
 async function startSync() {
-  const db = cloud || await window.claude?.use?.('db');
-  if (!db) {
-    syncState = 'device';
-    render();
-    return;
-  }
+  if (connecting) return;
+  connecting = true;
   try {
+    const db = cloud || await openDb();
+    if (!db) {
+      syncState = 'device';
+      return;
+    }
     // First run on the cloud: upload what this device already has, once.
     const meta = await db.doc('meta/state').get();
     if (!meta.exists) {
-      for (const e of data.log) await db.doc(`log/${e.id}`).set(e);
+      const writes = data.log.map(e => ({ path: `log/${e.id}`, data: e }));
+      if (db.batch) await db.batch(writes);
+      else for (const w of writes) await db.doc(w.path).set(w.data);
       await db.doc('meta/state').set(metaDoc(data));
+      delete pending.meta;
     }
     await flushQueue(db);
     cloud = db;
     syncState = 'on';
+    syncError = '';
+    try { localStorage.setItem(SYNCED_KEY, '1'); } catch (err) { /* memory only */ }
     if (!subscribed) {
       subscribed = true;
-      db.collection('log').onSnapshot(snap => {
-        if (snap.metadata?.fromCache && snap.empty) return;
-        adoptCloudLog(snap.docs.map(d => d.data()));
-        render();
-      }, () => { syncState = 'device'; subscribed = false; updateSyncLine(); });
-      db.doc('meta/state').onSnapshot(snap => {
-        const m = snap.data();
-        if (!m) return;
-        data = { ...data, claimed: m.claimed || {} };
-        if (Array.isArray(m.scholars)) data.scholars = m.scholars;
-        if (Array.isArray(m.unlocked)) data.unlocked = m.unlocked;
-        if (typeof m.workingOn === 'string') data.workingOn = m.workingOn; else delete data.workingOn;
-        if (Number.isFinite(m.lastBackupAt)) data.lastBackupAt = m.lastBackupAt; else delete data.lastBackupAt;
-        store.save(data);
-        render();
-      });
-      db.doc('meta/timer').onSnapshot(snap => {
-        keepTimer(snap.data()?.timer || null);
-        render();
-      });
+      unsubscribe = [
+        db.collection('log').onSnapshot(snap => {
+          if (snap.metadata?.fromCache && snap.empty) return;
+          adoptCloudLog(snap.docs.map(d => d.data()));
+          render();
+        }, () => { syncState = 'device'; subscribed = false; updateSyncLine(); }),
+        db.doc('meta/state').onSnapshot(snap => {
+          const m = snap.data();
+          if (!m || pending.meta) return;
+          data = { ...data, claimed: m.claimed || {} };
+          if (Array.isArray(m.scholars)) data.scholars = m.scholars;
+          if (Array.isArray(m.unlocked)) data.unlocked = m.unlocked;
+          if (typeof m.workingOn === 'string') data.workingOn = m.workingOn; else delete data.workingOn;
+          if (Number.isFinite(m.lastBackupAt)) data.lastBackupAt = m.lastBackupAt; else delete data.lastBackupAt;
+          store.save(data);
+          render();
+        }),
+        db.doc('meta/timer').onSnapshot(snap => {
+          if (pending.timer) return;
+          keepTimer(snap.data()?.timer || null);
+          render();
+        }),
+      ];
     }
   } catch (err) {
-    cloud = cloud || null;
-    syncState = 'device';
+    syncState = pendingCount() ? 'waiting' : 'device';
+    syncError = err.message || 'Sync failed.';
+  } finally {
+    connecting = false;
+    render();
   }
-  render();
 }
 
 // Coming back to the app: send what waited, then pull the cloud log in case a listener slept.
@@ -1175,10 +1258,63 @@ async function resync() {
     const snap = await cloud.collection('log').get();
     adoptCloudLog(snap.docs.map(d => d.data()));
     syncState = 'on';
+    syncError = '';
   } catch (err) {
     syncState = 'device';
+    syncError = err.message || 'Sync failed.';
   }
   if (!$('#modal').open) render(); else updateSyncLine();
+}
+
+function disconnectSync() {
+  for (const stop of unsubscribe) if (typeof stop === 'function') stop();
+  unsubscribe = [];
+  subscribed = false;
+  cloud = null;
+  syncState = 'device';
+  syncError = '';
+  pending = { set: {}, del: [] };
+  writeQueueStore(pending);
+  try {
+    localStorage.removeItem(SYNC_KEY);
+    localStorage.removeItem(SYNCED_KEY);
+  } catch (err) { /* nothing stored */ }
+}
+
+function openSyncDialog(url = '', key = '') {
+  openDialog(`
+    <h2 class="title">Connect sync</h2>
+    <p class="dim">Paste the two lines from your Google script.</p>
+    <label>Web app address <input id="sync-url" type="url" inputmode="url" autocapitalize="off" autocorrect="off" autocomplete="off" value="${esc(url)}"></label>
+    <label>Key <input id="sync-key" autocapitalize="off" autocorrect="off" autocomplete="off" value="${esc(key)}"></label>
+    <p class="error" id="dialog-error"></p>
+    <div class="stack">
+      <button type="submit" class="action" data-dialog="submit">${ARROW}CONNECT</button>
+      ${CANCEL}
+    </div>`, {
+    async submit() {
+      const form = $('#modal form');
+      if (form.dataset.busy) return;
+      try {
+        const config = readSyncConfig($('#sync-url').value, $('#sync-key').value);
+        form.dataset.busy = '1';
+        $('#dialog-error').textContent = '';
+        toast('Connecting…');
+        await sheetDb(config).doc('meta/state').get();   // fails on a wrong address or key
+        if (!$('#modal').open) return;                   // cancelled while it was checking
+        localStorage.setItem(SYNC_KEY, JSON.stringify(config));
+        closeDialog();
+        await startSync();
+        toast(syncState === 'on' ? 'Synced.' : syncError);
+      } catch (err) {
+        delete form.dataset.busy;
+        const error = $('#dialog-error');
+        if (error) error.textContent = err.message === 'Failed to fetch' || err.message === 'Load failed'
+          ? 'Could not reach that address. Check it, and that access is set to Anyone.' : err.message;
+      }
+    },
+    cancel: closeDialog,
+  });
 }
 
 // ----- backup -----
@@ -1363,6 +1499,19 @@ const actions = {
   combo(el) {
     openComboDialog(CONFIG.COMBOS.find(c => c.id === el.dataset.id));
   },
+  syncDialog() {
+    openSyncDialog();
+  },
+  async syncNow() {
+    await resync();
+    toast(syncState === 'on' ? 'Synced.' : syncError || 'Not synced yet.');
+  },
+  syncOff() {
+    openConfirm('Disconnect sync?', 'This device keeps its entries. Changes still waiting will not be sent.', 'YES, DISCONNECT', () => {
+      disconnectSync();
+      render();
+    });
+  },
   export: exportBackup,
   import() {
     $('#import-file').click();
@@ -1411,6 +1560,7 @@ document.addEventListener('visibilitychange', () => {
   if (!$('#modal').open) render();
   resync();
 });
+window.addEventListener('online', () => resync());
 // Makes :active styles work on iOS.
 document.addEventListener('touchstart', () => {}, { passive: true });
 
