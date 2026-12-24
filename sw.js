@@ -1,6 +1,7 @@
-// Offline support. Answers from cache right away and refreshes the cache in the
-// background, so a deployed change shows up on the next launch with no version bump.
-const CACHE = 'gamifier-v1.13';
+// Offline support. Online, the newest version always wins; the saved copy is only for
+// when the network is missing or too slow. Launching from the saved copy first once left
+// a phone on a weeks-old version, so keep the network first.
+const CACHE = 'gamifier-v1.14';
 const FILES = [
   './',
   'index.html',
@@ -21,32 +22,57 @@ const FILES = [
   'icons/icon-512.png',
 ];
 
+const PATIENCE_MS = 4000;   // how long to wait for the network before using the saved copy
+let slowUntil = 0;          // after one timeout, the page's other files don't each wait again
+
 self.addEventListener('install', event => {
-  event.waitUntil(caches.open(CACHE).then(cache => cache.addAll(FILES)).then(() => self.skipWaiting()));
+  // `reload` skips the browser's own cache, so the saved files all come from one version.
+  event.waitUntil(caches.open(CACHE)
+    .then(cache => cache.addAll(FILES.map(file => new Request(file, { cache: 'reload' }))))
+    .then(() => self.skipWaiting()));
 });
 
 self.addEventListener('activate', event => {
-  event.waitUntil(caches.keys()
-    .then(keys => Promise.all(keys
-      .filter(key => key.startsWith('gamifier-') && key !== CACHE)
-      .map(key => caches.delete(key))))
-    .then(() => self.clients.claim()));
+  event.waitUntil((async () => {
+    const old = (await caches.keys()).filter(key => key.startsWith('gamifier-') && key !== CACHE);
+    await Promise.all(old.map(key => caches.delete(key)));
+    await self.clients.claim();
+    if (!old.length) return;
+    // An open page was started by the previous version: reload it into this one.
+    // Not awaited, because the reload itself waits for this event to finish.
+    const pages = await self.clients.matchAll({ type: 'window' });
+    for (const page of pages) {
+      if (page.url.startsWith(self.registration.scope)) page.navigate(page.url).catch(() => {});
+    }
+  })());
 });
+
+// The host marks files as good for 10 minutes, and a reload would then skip this worker.
+function uncached(response) {
+  const headers = new Headers(response.headers);
+  headers.set('cache-control', 'no-cache');
+  return new Response(response.body, { status: response.status, statusText: response.statusText, headers });
+}
 
 self.addEventListener('fetch', event => {
   const { request } = event;
   if (request.method !== 'GET' || new URL(request.url).origin !== location.origin) return;
-  event.respondWith(caches.open(CACHE).then(async cache => {
-    const cached = await cache.match(request, { ignoreSearch: true })
-      || (request.mode === 'navigate' ? await cache.match('./') : undefined);
-    const refresh = fetch(request).then(response => {
-      if (response.ok) cache.put(request, response.clone());
+  event.respondWith((async () => {
+    const cache = await caches.open(CACHE);
+    // `no-cache` asks the server whether the file changed instead of trusting an old copy.
+    const fresh = fetch(request.url, { cache: 'no-cache' }).then(async response => {
+      if (response.ok) await cache.put(request, response.clone());
       return response;
     });
-    if (cached) {
-      event.waitUntil(refresh.catch(() => {}));
-      return cached;
-    }
-    return refresh;
-  }));
+    event.waitUntil(fresh.catch(() => {}));
+    const saved = await cache.match(request, { ignoreSearch: true })
+      || (request.mode === 'navigate' ? await cache.match('./') : undefined);
+    if (!saved) return uncached(await fresh);
+    if (Date.now() < slowUntil) return uncached(saved);
+    let timer;
+    const tooSlow = new Promise(resolve => {
+      timer = setTimeout(() => { slowUntil = Date.now() + 30000; resolve(saved); }, PATIENCE_MS);
+    });
+    return uncached(await Promise.race([fresh.then(r => (r.ok ? r : saved), () => saved).finally(() => clearTimeout(timer)), tooSlow]));
+  })());
 });
