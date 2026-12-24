@@ -11,7 +11,7 @@ const SONG = {
 };
 
 export const CONFIG = {
-  VERSION: '1.12',
+  VERSION: '1.13',
   CHARACTER: 'YANCHI',
   // Player identity: app name (footer, backup file name, page title), home screen description,
   // and the prefix of every key this app keeps on the device (each player has their own).

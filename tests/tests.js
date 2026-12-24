@@ -8,6 +8,7 @@ import {
 import { CONFIG as M } from '../players/mariam/config.js';
 import { spriteSvg as mariamPortrait } from '../players/mariam/sprite.js';
 import { createStore, parseBackup, toBackupJson } from '../js/storage.js';
+import { readSyncConfig } from '../js/sync.js';
 
 const tests = [];
 const test = (name, fn) => tests.push([name, fn]);
@@ -720,6 +721,16 @@ test('mariam backup: ideas, idea links, unlocked skills and the working idea sur
     log: [{ id: 'a', region: 'studio', action: 'idea', ts: 1, title: 'Duet', rubric: 'Covers' }, { id: 'b', region: 'studio', action: 'post', ts: 2, ideaId: 'a' }],
     claimed: {}, unlocked: ['bass'], workingOn: 'a' };
   eq(parseBackup(toBackupJson(data)), data);
+});
+
+test('sync: only a Google script web app address and a full key are accepted', () => {
+  const url = 'https://script.google.com/macros/s/AKfy_c-1/exec';
+  eq(readSyncConfig(` ${url} `, ' 0123456789abcdef '), { url, key: '0123456789abcdef' });
+  for (const [u, k] of [['https://evil.example/macros/s/x/exec', '0123456789abcdef'], [url.replace('/exec', '/dev'), '0123456789abcdef'], [url, 'short']]) {
+    let threw = false;
+    try { readSyncConfig(u, k); } catch (err) { threw = true; }
+    eq(threw, true);
+  }
 });
 
 export function runTests() {
