@@ -57,10 +57,10 @@ const weekdayLetter = day => WEEKDAYS[new Date(day * DAY_MS).getUTCDay()];
 // ----- streak and quest -----
 
 // A streak (see CONFIG.STREAKS) counts the entries of its skills, minus its `skip` actions
-// (the vocal warm-up is a must before practice, not a practice day) and sessions that didn't happen.
+// (the vocal warm-up is a must before practice, not a practice day).
 export const countsFor = (cfg, id, e) => {
   const def = cfg.STREAKS[id];
-  return !!def && def.regions.includes(e.region) && !(def.skip || []).includes(e.action) && e.result !== 'no';
+  return !!def && def.regions.includes(e.region) && !(def.skip || []).includes(e.action);
 };
 
 // 'YYYY-MM-DD' as a calendar day.
@@ -257,9 +257,9 @@ export function findAction(cfg, regionId, actionId) {
 
 // Flat XP, or for perHour actions XP prorated by the minutes on the entry.
 // A perHour action that also has `xp` pays that to old entries logged without minutes.
-// A session pays by its result: 'success', 'notyet' or 'no' (didn't happen).
+// A session pays by its result: 'success' or 'notyet'.
 export function entryXp(action, entry) {
-  if (action.session) return entry.result === 'no' ? 0 : action.xp + (entry.result === 'success' ? action.bonus : 0);
+  if (action.session) return action.xp + (entry.result === 'success' ? action.bonus : 0);
   if (!action.perHour) return action.xp;
   if (!Number.isFinite(entry.minutes) && action.xp) return action.xp;
   return Math.round(action.perHour * Math.max(0, entry.minutes || 0) / 60);
@@ -335,9 +335,12 @@ export function regionStats(log, cfg, now) {
     const entries = log.filter(e => e.region === id);
     const xp = entries.reduce((sum, e) => sum + scores.get(e.id), cfg.REGIONS[id].startXp || 0)
       + questBonusXp(log, cfg, id, now);
+    const since = days => entries.filter(e => gameDay(e.ts, cfg) > today - days && gameDay(e.ts, cfg) <= today
+      && !(findAction(cfg, id, e.action) || {}).status).length;
     stats[id] = {
       ...levelFromXp(xp, cfg.LEVELS),
-      today: entries.filter(e => gameDay(e.ts, cfg) === today && !(findAction(cfg, id, e.action) || {}).status).length,
+      today: since(1),
+      recent: since(cfg.CARD_DAYS || 1),
     };
   }
   return stats;
@@ -350,7 +353,7 @@ export function regionHours(log, cfg, regionId) {
   const base = cfg.REGIONS[regionId].hoursBase;
   if (!base) return null;
   const until = dateDay(base.until);
-  const minutes = log.filter(e => e.region === regionId && e.result !== 'no' && gameDay(e.ts, cfg) > until)
+  const minutes = log.filter(e => e.region === regionId && gameDay(e.ts, cfg) > until)
     .reduce((sum, e) => sum + (e.minutes || 0), 0);
   return base.hours + Math.round(minutes / 6) / 10;
 }

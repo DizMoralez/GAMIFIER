@@ -410,8 +410,7 @@ dialog select { flex: none; width: 5.2em; min-height: 44px; padding: 6px 8px; fo
 .gear-items { display: grid; grid-template-columns: repeat(auto-fill, minmax(112px, 1fr)); gap: 8px; }
 .gear-art { width: 100%; height: auto; }
 
-/* 1.15: a skill that is not in use (Bass), song parts, studio session, sanity */
-.greyed { opacity: .55; filter: grayscale(1); }
+/* 1.15: song parts, studio session, sanity */
 .song-stage-name { margin-bottom: 6px; font-weight: 600; }
 .song-stage.locked { color: var(--fog-ink); }
 .song-parts { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 6px; }
@@ -425,6 +424,32 @@ dialog select { flex: none; width: 5.2em; min-height: 44px; padding: 6px 8px; fo
 .sleep-btn:active { background: var(--c, #e0e0dd); }
 .sleep-row { display: grid; grid-template-columns: repeat(7, 1fr); gap: 5px; }
 .sanity { display: flex; flex-direction: column; gap: 8px; }
-.sanity .bar { display: block; margin: 0; }
+/* Health bar: green, yellow or red, with pixel-stepped ends. --s is one step. */
+.hp, .hp-in { --s: 4px; clip-path: polygon(0 calc(var(--s)*3), var(--s) calc(var(--s)*3), var(--s) var(--s), calc(var(--s)*3) var(--s), calc(var(--s)*3) 0, calc(100% - var(--s)*3) 0, calc(100% - var(--s)*3) var(--s), calc(100% - var(--s)) var(--s), calc(100% - var(--s)) calc(var(--s)*3), 100% calc(var(--s)*3), 100% calc(100% - var(--s)*3), calc(100% - var(--s)) calc(100% - var(--s)*3), calc(100% - var(--s)) calc(100% - var(--s)), calc(100% - var(--s)*3) calc(100% - var(--s)), calc(100% - var(--s)*3) 100%, calc(var(--s)*3) 100%, calc(var(--s)*3) calc(100% - var(--s)), var(--s) calc(100% - var(--s)), var(--s) calc(100% - var(--s)*3), 0 calc(100% - var(--s)*3)); }
+.hp { height: 36px; padding: 4px; background: var(--ink); }
+.hp-in { --s: 3px; position: relative; height: 100%; background: #d9d6e2; }
+.hp-in::after { content: ''; position: absolute; left: 14px; right: 22px; top: 5px; height: 4px; background: #fff; opacity: .85; box-shadow: 0 0 0 0 #fff; }
+.hp-fill { height: 100%; transition: width .5s steps(10); }
+.hp.good .hp-fill { background: #46c255; }
+.hp.low .hp-fill { background: #ffc93c; }
+.hp.danger .hp-fill { background: #e53935; }
 .sanity-head, .sanity-foot { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
 .sanity-foot .action { width: auto; min-height: 44px; }
+
+/* Streak and status on the Spirit card, headings with an icon, labelled song parts */
+.streak-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.streak-status { display: inline-flex; align-items: center; gap: 6px; color: var(--ink-soft); }
+.streak-status.on { color: var(--ink); }
+.no-line .streak-row { display: none; }
+.set-head { display: flex; align-items: center; gap: 12px; padding: 10px 12px; }
+.icon-lotus:not(.dim) { filter: drop-shadow(0 0 2px #ff9fc0) drop-shadow(0 0 5px #ff6f9c); animation: lotus-glow 1.8s ease-in-out infinite alternate; }
+@keyframes lotus-glow { to { filter: drop-shadow(0 0 3px #ffd0e0) drop-shadow(0 0 9px #ff6f9c); } }
+@media (prefers-reduced-motion: reduce) { .icon-lotus:not(.dim) { animation: none; } }
+.tag.status .icon-lotus { margin: -3px 0; }
+.status-line .icon-lotus { margin: 0 4px; }
+.part-chips { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 7px; }
+.part-chip { padding: 4px 5px; font: 400 8px/1 var(--title); color: var(--ink-soft); background: #e4e4e2; border: 2px solid var(--box-line); border-radius: 2px; }
+.part-chip.done { color: var(--ink); background: var(--c); border-color: var(--ink); }
+.part-chip.open { color: var(--ink); background: var(--box); border-color: var(--ink); }
+dialog #song { display: block; width: 100%; margin-top: 4px; }
+dialog [hidden] { display: none; }

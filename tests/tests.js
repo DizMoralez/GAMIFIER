@@ -740,20 +740,20 @@ const session = (n, result, extra = {}) => entry('production', 'session', at(n),
 const songPart = (n, part) => entry('production', 'part', at(n), { quest: 'songNeverAgain', part });
 const neverAgain = CONFIG.QUESTS.find(q => q.id === 'songNeverAgain');
 
-test('production: a session pays 25, a success 75, one that did not happen 0', () => {
-  eq(['success', 'notyet', 'no'].map(r => totalXp([session(0, r)])), [75, 25, 0]);
+test('production: a session pays 25, a success 75', () => {
+  eq(['success', 'notyet'].map(r => totalXp([session(0, r)])), [75, 25]);
 });
 
-test('production: real sessions keep the music streak, missed ones and song parts do not', () => {
+test('production: sessions keep the music streak, song parts do not', () => {
   const run = log => streakInfo(log, CONFIG, 'mastery', at(1)).run;
   eq(run([session(0, 'success'), session(1, 'notyet')]), 2);
-  eq(run([session(1, 'no'), songPart(1, 'vocals')]), 0);
+  eq(run([songPart(1, 'vocals')]), 0);
 });
 
-test('production: hours start from the counted total and add later real sessions only', () => {
+test('production: hours start from the counted total and add later sessions only', () => {
   const on = (d, result) => entry('production', 'session', new Date(2026, 11, d, 20).getTime(), { minutes: 90, result });
   eq(regionHours([], CONFIG, 'production'), 351);
-  eq(regionHours([on(24, 'success'), on(25, 'success'), on(26, 'notyet'), on(27, 'no')], CONFIG, 'production'), 354);
+  eq(regionHours([on(24, 'success'), on(25, 'success'), on(26, 'notyet')], CONFIG, 'production'), 354);
   eq(regionHours([], CONFIG, 'guitar'), null);
 });
 
@@ -772,13 +772,18 @@ test('song quest: +100 a part, +300 for the release, once each, nothing for part
   eq(totalXp([songPart(0, 'drums')]), 0);
 });
 
-test('spirit: banya and yoga pay 150 and count for the streak, sleep and feelings do neither', () => {
-  eq(totalXp([entry('spirit', 'banya', at(0)), entry('spirit', 'yoga', at(1))]), 300);
+test('spirit: banya pays 100, yoga 150, and both count for the streak, sleep and feelings do neither', () => {
+  eq(totalXp([entry('spirit', 'banya', at(0)), entry('spirit', 'yoga', at(1))]), 250);
   eq(streakInfo([entry('spirit', 'banya', at(0)), entry('spirit', 'yoga', at(1))], CONFIG, 'spirit', at(1)).run, 2);
   const status = [entry('spirit', 'sleep', at(1), { hours: 8 }), entry('spirit', 'feel', at(1), { sanity: 50 })];
   eq(totalXp(status), 0);
   eq(streakInfo(status, CONFIG, 'spirit', at(1)).run, 0);
   eq(regionStats(status, CONFIG, at(1)).spirit.today, 0);
+});
+
+test('cards: count the last 7 game days, today included', () => {
+  eq(regionStats([run(0), run(1), run(7)], CONFIG, at(7)).guitar.recent, 2);
+  eq(regionStats([run(0), run(1), run(7)], { ...CONFIG, CARD_DAYS: undefined }, at(7)).guitar.recent, 1);
 });
 
 test('sanity: hours slept set it for one game day', () => {

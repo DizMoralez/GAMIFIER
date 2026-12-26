@@ -57,20 +57,31 @@ function regionCardInner(id, stats) {
       <span class="card-level">Lv ${s.level}</span>
     </span>
     <span class="card-body" style="display:block">
-      <span class="card-skill">${esc(region.skill)}</span>
+      ${region.cardStreak ? streakLine(id) : `<span class="card-skill">${esc(region.skill)}</span>`}
       <span class="bar" style="display:block"><span class="bar-fill" data-bar="${id}" style="width:${pct}%"></span></span>
       <span class="card-stats">
         <span>${fmt(s.into)} / ${fmt(s.needed)} XP</span>
         ${hoursText(id)}
-        <span>Today: ${s.today}</span>
+        <span>${recentLabel}: ${s.recent}</span>
       </span>
     </span>`;
 }
 
+const recentLabel = CONFIG.CARD_DAYS > 1 ? `${CONFIG.CARD_DAYS} days` : 'Today';
 const hoursText = id => {
   const hours = regionHours(data.log, CONFIG, id);
   return hours === null ? '' : `<span>${fmt(hours)} h</span>`;
 };
+
+// The streak and its status on a card: reached, or how many days are left.
+function streakLine(id) {
+  const info = streakInfo(data.log, CONFIG, id, Date.now());
+  const { status } = CONFIG.STREAKS[id];
+  const left = status.at - info.run;
+  return `<span class="streak-row num"><span>Streak: ${info.run} ${info.run === 1 ? 'day' : 'days'}</span>
+    <span class="streak-status${info.statusActive ? ' on' : ''}">${iconSvg(status.icon, !info.statusActive)}${
+  info.statusActive ? esc(status.name) : `${esc(status.name)} in ${left}`}</span></span>`;
+}
 
 // ----- screens -----
 
@@ -109,21 +120,21 @@ const openSkills = id => CONFIG.GROUPS[id].skills.filter(k => !isLocked(k));
 function groupCardInner(id, stats) {
   const group = CONFIG.GROUPS[id];
   const skills = openSkills(id);
-  const today = skills.reduce((n, k) => n + stats[k].today, 0);
+  const recent = skills.reduce((n, k) => n + stats[k].recent, 0);
   const rows = skills.map(k => {
     const s = stats[k];
-    return `<span class="skill-row${CONFIG.REGIONS[k].greyed ? ' greyed' : ''}" data-region="${k}">
+    return `<span class="skill-row" data-region="${k}">
       <span class="skill-row-head">
         <span class="skill-row-name">${esc(CONFIG.REGIONS[k].name)}</span>
         <span class="skill-row-lv">Lv ${s.level}</span>
       </span>
       <span class="bar skill-bar"><span class="bar-fill" data-bar="${k}" style="width:${(s.into / s.needed) * 100}%"></span></span>
-      <span class="card-stats"><span>${fmt(s.into)} / ${fmt(s.needed)} XP</span>${hoursText(k)}<span>Today: ${s.today}</span></span>
+      <span class="card-stats"><span>${fmt(s.into)} / ${fmt(s.needed)} XP</span>${hoursText(k)}<span>${recentLabel}: ${s.recent}</span></span>
     </span>`;
   }).join('');
   return `<span class="card-band">
       <span class="card-name">${esc(group.name)}</span>
-      <span class="card-level num">Today: ${today}</span>
+      <span class="card-level num">${recentLabel}: ${recent}</span>
     </span>
     <span class="card-body skill-rows">${rows}</span>`;
 }
@@ -168,7 +179,8 @@ function questOverview() {
           <span class="quest-count num${clear ? ' clear' : ''}">${clear && p.done === p.target ? 'CLEAR' : `${p.done}/${p.target}`}</span>
         </span>
         <span class="pick-sub">${escDigits(p.stage ? `Now: ${p.stage.label}` : q.goal)}${q.type === 'streak' && p.streak ? ` · <span class="digits">${p.streak}</span> day streak` : ''}</span>
-        <span class="pips" aria-hidden="true">${pips(p)}</span>
+        ${p.stages ? `<span class="part-chips">${p.stages.flatMap(s => s.parts).map(part => `<span class="part-chip ${part.state}">${esc(part.label)}</span>`).join('')}</span>`
+    : `<span class="pips" aria-hidden="true">${pips(p)}</span>`}
       </span>
     </button>`;
   }).join('');
@@ -233,13 +245,13 @@ function questPanel(q) {
 }
 
 // The category's streak, its shield and its status. Left out while a streak quest shows the same thing.
-function streakPanel(id) {
+function streakPanel(id, always = false) {
   const def = CONFIG.STREAKS[id];
-  if (!def || (!def.carry && questFor(id).some(q => q.type === 'streak'))) return '';
+  if (!def || (!always && !def.carry && questFor(id).some(q => q.type === 'streak'))) return '';
   const info = streakInfo(data.log, CONFIG, id, Date.now());
   const st = def.status;
   const status = !st ? '' : info.statusActive
-    ? `<p class="status-line">${iconSvg(st.icon)}${esc(st.name)}</p>`
+    ? `<p class="status-line">${iconSvg(st.icon, false, 3)}${esc(st.name)}</p>`
     : `<p class="dim">${escDigits(`${st.at} days in a row earns ${st.name}`)}</p>`;
   return `<section class="box quest" data-region="${esc(id)}">
     <h2 class="title">${esc(def.title || `${def.name} STREAK`)}</h2>
@@ -253,15 +265,16 @@ const statusChips = () => Object.entries(CONFIG.STREAKS)
   .map(([id, def]) => `<span class="tag status" data-region="${esc(id)}">${iconSvg(def.status.icon)}${esc(def.status.name)}</span>`)
   .join('');
 
-// Sanity: one tap on the hours slept each morning. Afterwards it shows the bar, and CHANGE sets it again.
+// Sanity: one tap on the hours slept each morning. Afterwards it shows the bar, and EDIT sets it again.
 function sanityPanel() {
   const def = CONFIG.SANITY;
   if (!def) return '';
   const s = sanityInfo(data.log, CONFIG, Date.now());
   const hours = e => (def.choices.find(c => c.hours === e.hours) || { label: e.hours }).label;
-  const body = s ? `<span class="bar"><span class="bar-fill" style="width:${s.value}%"></span></span>
+  const mood = !s ? '' : s.value <= def.danger ? 'danger' : s.value <= def.low ? 'low' : 'good';
+  const body = s ? `<div class="hp ${mood}"><div class="hp-in"><div class="hp-fill" style="width:${s.value}%"></div></div></div>
       <div class="sanity-foot"><span class="num">${Number.isFinite(s.base.sanity) ? 'Set by feel' : `Slept ${esc(hours(s.base))} h`}</span>
-        <button class="action" data-act="sanityChange">CHANGE</button></div>`
+        <button class="action" data-act="sanityChange">EDIT</button></div>`
     : `<p class="dim">Hours slept?</p><div class="sleep-row">${def.choices.map(c =>
         `<button class="sleep-btn" data-act="sleep" data-hours="${c.hours}" aria-label="${esc(c.label)} hours">${esc(c.label)}</button>`).join('')}</div>
       <button class="action" data-act="sanityFeel">${ARROW}SET BY FEEL</button>`;
@@ -349,7 +362,6 @@ function groupView(id, stats) {
   const skills = group.skills.map(k => {
     const region = CONFIG.REGIONS[k];
     if (isLocked(k)) return '';
-    if (region.greyed) return `<section class="box card card-static skill-card greyed" data-region="${k}">${regionCardInner(k, stats)}</section>`;
     const open = openFolds.has(k);
     return `<section class="box card card-static skill-card" data-region="${k}">
       <button class="fold" data-act="fold" data-id="${k}" aria-expanded="${open}">${regionCardInner(k, stats)}</button>
@@ -379,17 +391,24 @@ function regionView(id, stats) {
   const region = CONFIG.REGIONS[id];
   // A region whose actions are all logged elsewhere (Fortune: calendar sync and the roster) has nothing to backdate.
   const loggable = region.actions.some(a => !a.hidden);
+  const shown = region.actions.filter(a => !a.hidden);
+  const sets = (region.sets || []).map(set => `<section class="box menu" data-region="${id}">
+      <h2 class="title set-head">${iconSvg(set.icon, false, 3)}${esc(set.label)}</h2>
+      ${shown.filter(a => a.set === set.id).map(a => actionPick(id, a)).join('')}
+    </section>`).join('');
   return `
     ${backButton()}
-    <section class="box card card-static" data-region="${id}">${regionCardInner(id, stats)}</section>
+    ${region.cardStreak ? streakPanel(id, true) : ''}
+    <section class="box card card-static${region.cardStreak ? ' no-line' : ''}" data-region="${id}">${regionCardInner(id, stats)}</section>
     ${CONFIG.SANITY && CONFIG.SANITY.region === id ? sanityPanel() : ''}
     ${loggable ? dayPicker() : ''}
+    ${sets}
     <section class="box menu">${id === CONFIG.ROSTER_REGION ? pick({
       key: 'nav-scholars', attrs: 'data-act="go" data-to="scholars"', label: 'Scholars',
-      sub: 'Roster, recruit, remove', right: `<span class="pick-xp">${scholars().length}</span>` }) : ''}${region.actions.filter(a => !a.hidden).map(a => actionPick(id, a) + (a.idea ? workingOnPick(id) : '')).join('')}</section>
+      sub: 'Roster, recruit, remove', right: `<span class="pick-xp">${scholars().length}</span>` }) : ''}${shown.filter(a => !a.set).map(a => actionPick(id, a) + (a.idea ? workingOnPick(id) : '')).join('')}</section>
     ${region.ideas ? ideasPanel(id) : ''}
     ${questFor(id).map(questPanel).join('')}
-    ${streakPanel(id)}`;
+    ${region.cardStreak ? '' : streakPanel(id)}`;
 }
 
 // ----- ideas pipeline (TikTok Studio) -----
@@ -442,7 +461,7 @@ const entryLabel = e => {
 };
 
 // What a studio session, a finished song part or a sanity entry says about itself.
-const RESULTS = { success: 'Success', notyet: 'Not yet', no: "Didn't happen" };
+const RESULTS = { success: 'Success', notyet: 'Not yet' };
 function entryDetail(e) {
   const quest = e.quest && CONFIG.QUESTS.find(q => q.id === e.quest);
   const part = quest && quest.stages && quest.stages.flatMap(s => s.parts).find(p => p.id === e.part);
@@ -920,6 +939,8 @@ function openSessionDialog(regionId, action) {
   const current = activeQuests().find(q => q.type === 'parts' && q.region === regionId);
   const songs = [...new Map([...CONFIG.QUESTS.filter(q => q.color === regionId).map(q => q.title), ...sessions.map(e => e.song)]
     .filter(Boolean).map(s => [s.toLowerCase(), s])).values()];
+  const picked = sessions[0]?.song || current?.title || '';
+  const ADD_NEW = '+new';
   const STEP = 30;
   let tag = '';
   let minutes = 60;
@@ -930,9 +951,11 @@ function openSessionDialog(regionId, action) {
   const step = by => () => { minutes = Math.max(STEP, Math.min(720, minutes + by)); show(); };
   const log = result => () => {
     if (!tag) { $('#dialog-error').textContent = `Pick ${action.tags.slice(0, -1).join(', ')} or ${action.tags.at(-1)}.`; return; }
-    const typed = $('#song').value.trim().replace(/\s+/g, ' ');
+    const adding = $('#song').value === ADD_NEW;
+    const typed = (adding ? $('#song-new') : $('#song')).value.trim().replace(/\s+/g, ' ');
     const song = songs.find(s => s.toLowerCase() === typed.toLowerCase()) || typed;
-    const extra = { tag, result, ...(song ? { song } : {}), ...(result === 'no' ? {} : { minutes }), ...noteValue() };
+    if (adding && !song) { $('#dialog-error').textContent = 'Enter the song name.'; return; }
+    const extra = { tag, result, ...(song ? { song } : {}), minutes, ...noteValue() };
     closeDialog();
     logEntry(regionId, action.id, extra);
   };
@@ -946,20 +969,25 @@ function openSessionDialog(regionId, action) {
       <button type="button" class="action step" data-dialog="plus" aria-label="More">+</button>
     </div>
     <label>Song (optional)
-      <input id="song" maxlength="60" autocomplete="off" list="songs" value="${esc(sessions[0]?.song || current?.title || '')}"></label>
-    <datalist id="songs">${songs.map(s => `<option value="${esc(s)}">`).join('')}</datalist>
+      <select id="song"><option value="">No song</option>${songs.map(s =>
+    `<option value="${esc(s)}"${s.toLowerCase() === picked.toLowerCase() ? ' selected' : ''}>${esc(s)}</option>`).join('')}<option value="${ADD_NEW}">+ Add new</option></select></label>
+    <label id="song-new-row" hidden>Song name
+      <input id="song-new" maxlength="60" autocomplete="off"></label>
     ${noteField('')}
     <p class="error" id="dialog-error"></p>
     <div class="stack">
       ${resultButton('success', 'SUCCESS', action.xp + action.bonus)}
       ${resultButton('notyet', 'NOT YET', action.xp)}
-      ${resultButton('no', "DIDN'T HAPPEN", 0)}
       ${CANCEL}
     </div>`, {
     ...Object.fromEntries(action.tags.map((t, i) => [`tag${i}`, () => { tag = t; $('#dialog-error').textContent = ''; show(); }])),
     minus: step(-STEP), plus: step(STEP),
-    success: log('success'), notyet: log('notyet'), no: log('no'),
+    success: log('success'), notyet: log('notyet'),
     cancel: closeDialog,
+  });
+  $('#song').addEventListener('change', () => {
+    $('#song-new-row').hidden = $('#song').value !== ADD_NEW;
+    if ($('#song').value === ADD_NEW) $('#song-new').focus();
   });
   show();
 }
@@ -981,7 +1009,7 @@ function openFeelDialog() {
 function openSleepDialog() {
   const choices = CONFIG.SANITY.choices;
   openDialog(`
-    <h2 class="title">Change sanity</h2>
+    <h2 class="title">Edit sanity</h2>
     <p class="dim">Hours slept?</p>
     <div class="sleep-row">${choices.map((c, i) => `<button type="button" class="sleep-btn" data-dialog="h${i}" aria-label="${esc(c.label)} hours">${esc(c.label)}</button>`).join('')}</div>
     <div class="stack">${dialogButton('feel', 'SET BY FEEL')}${CANCEL}</div>`, {

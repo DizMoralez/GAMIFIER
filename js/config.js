@@ -27,13 +27,16 @@ export const CONFIG = {
     guitar: '#ee8a2a',
     vocals: '#ec5f9c',
     production: '#9b6bd6',
-    bass: '#a3a3a3',   // greyed out, see REGIONS.bass
+    bass: '#a3a3a3',   // only old History entries, see REGIONS.bass
     sanity: '#3aa6c4',
   },
 
   // Hour a new game day starts. Until then, sessions count for the previous day.
   // 0 means midnight.
   DAY_ROLLOVER_HOUR: 4,
+
+  // The cards count the entries of this many days, today included. 1 shows "Today".
+  CARD_DAYS: 7,
 
   // Home screen nudge when unsaved entries have gone this long without a backup.
   BACKUP_NUDGE_DAYS: 7,
@@ -55,17 +58,21 @@ export const CONFIG = {
     },
     spirit: {
       name: 'SPIRIT',
-      skill: 'Meditation, banya, yoga',
+      skill: 'Spirit',
+      // The card shows this region's streak and status instead of a description, and its screen starts with them.
+      cardStreak: true,
+      // Actions with `set: <id>` are listed under that heading, the others below it.
+      sets: [{ id: 'meditation', label: 'MEDITATION', icon: 'meditate' }],
       actions: [
         // choices: no timer, you pick the length. perHour 300 = 5 XP a minute, so 5 / 10 / 15 / 20 / 30 min = 25 / 50 / 75 / 100 / 150.
         // xp: what the old flat entries (logged before 1.11, without minutes) still earn.
-        { id: 'guided', label: 'Guided session', sub: 'Balance app, 5 XP a minute', perHour: 300, choices: [5, 10, 15, 20, 30], xp: 50 },
+        { id: 'guided', set: 'meditation', label: 'Guided sesh', sub: 'Balance app, 5 XP a minute', perHour: 300, choices: [5, 10, 15, 20, 30], xp: 50 },
         // 10 XP a minute: 5 / 10 / 15 / 20 / 30 min = 50 / 100 / 150 / 200 / 300.
-        { id: 'unguided', label: 'Unguided sit', sub: '10 XP a minute', perHour: 600, choices: [5, 10, 15, 20, 30], xp: 100 },
+        { id: 'unguided', set: 'meditation', label: 'Unguided sesh', sub: '10 XP a minute', perHour: 600, choices: [5, 10, 15, 20, 30], xp: 100 },
         // Flat per session, however long it was.
-        { id: 'banya', label: 'Banya', sub: 'Per session, any length', xp: 150 },
+        { id: 'banya', label: 'Banya', sub: 'Per session, any length', xp: 100 },
         { id: 'yoga', label: 'Yoga', sub: 'Per session, any length', xp: 150 },
-        // status: sets SANITY (see below), pays no XP and is not counted in "Today".
+        // status: sets SANITY (see below), pays no XP and is not counted on the card.
         { id: 'sleep', label: 'Sleep', xp: 0, hidden: true, status: true },
         { id: 'feel', label: 'Sanity check', xp: 0, hidden: true, status: true },
       ],
@@ -92,17 +99,15 @@ export const CONFIG = {
       // sessions logged for later days add to them.
       hoursBase: { hours: 351, until: '2026-12-24' },
       actions: [
-        // logged: what the entry is called in History. session: asks for a tag, hours, a song and how it went. Any real session pays xp, a success xp + bonus,
-        // "didn't happen" pays 0 and counts for nothing.
-        { id: 'session', label: 'Log session', logged: 'Studio session', sub: 'Any real session pays, a success pays more', session: true, xp: 25, bonus: 50,
+        // logged: what the entry is called in History. session: asks for a tag, hours, a song and how it went. A session pays xp, a success xp + bonus.
+        { id: 'session', label: 'Log session', logged: 'Studio session', sub: 'Any session pays, a success pays more', session: true, xp: 25, bonus: 50,
           tags: ['REC', 'MIX', 'EDIT', 'CREATE'] },
         // part: a finished part of a song, ticked on its quest (type 'parts'), which also sets the XP.
         { id: 'part', label: 'Song part finished', hidden: true, part: true },
       ],
     },
-    // greyed: shown in grey with its level, but nothing can be logged. Old entries keep their XP.
+    // Not in GROUPS, so it shows nowhere. It stays here so its old entries keep their name and their streak days.
     bass: {
-      greyed: true,
       name: 'BASS',
       skill: 'Bass',
       actions: [
@@ -137,7 +142,7 @@ export const CONFIG = {
   // Groups: one card and one screen showing several skills, each with its own level.
   // Locked skills stay hidden until `locked` is removed.
   GROUPS: {
-    mastery: { name: 'MASTERY', skills: ['guitar', 'vocals', 'production', 'bass'] },
+    mastery: { name: 'MASTERY', skills: ['guitar', 'vocals', 'production'] },
   },
 
   // The roster on the Scholars screen starts with these (edit there, not here).
@@ -163,13 +168,16 @@ export const CONFIG = {
     },
     spirit: {
       name: 'FLOW STATE', title: 'FLOW STATE', regions: ['spirit'], skip: ['sleep', 'feel'],
-      status: { name: 'FLOW STATE', icon: 'flower', at: 7 },
+      status: { name: 'FLOW STATE', icon: 'lotus', at: 7 },
     },
   },
 
   // SANITY, 0 to 100, for one game day. Hours slept set it (the first row whose `hours` you reached), or how you feel.
   // topUps: added by that day's entries, up to 100. Leave SANITY out to turn it off.
+  // danger, low: at or under these the bar is red or yellow, above them green.
   SANITY: {
+    danger: 25,
+    low: 50,
     region: 'spirit',
     sleep: [{ hours: 7, value: 100 }, { hours: 6, value: 75 }, { hours: 5, value: 50 }, { hours: 4, value: 25 }, { hours: 0, value: 10 }],
     // Buttons, in hours.

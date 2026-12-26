@@ -1,17 +1,43 @@
 // Tiny pixel icons for statuses and the shield. Rows of palette letters, drawn as SVG rects.
 const ICONS = {
-  flower: {
-    pal: { p: '#f48fb1', y: '#ffd24a', g: '#3fae5a', k: '#262626' },
+  lotus: {
+    pal: { k: '#4a1230', h: '#ffb3cb', p: '#ff6f9c', d: '#c93a72', g: '#4fae5a', e: '#1f6b4a' },
     rows: [
-      '..kkk..',
-      '.kpppk.',
-      'kpppppk',
-      'kppyppk',
-      'kpppppk',
-      '.kpppk.',
-      '..kgk..',
-      '.gkgkg.',
-      '..kgk..',
+      '........k........',
+      '.......khk.......',
+      '..k...khhhk...k..',
+      '.khk.khhphhk.khk.',
+      '.khhkkhppphkkhhk.',
+      '.khpkhhppphhkphk.',
+      'k.kpkhppppphkpk.k',
+      'khkkkhppppphkkkhk',
+      'khhpkhppdpphkphhk',
+      '.khppkppdppkpphk.',
+      '.kdpppkpdpkpppdk.',
+      '..kddddkdkddddk..',
+      '.eekkkkkkkkkkkee.',
+      'eggggegggggegggge',
+      '.eeeeeeeeeeeeeee.',
+    ],
+  },
+  meditate: {
+    pal: { k: '#262626', h: '#4a2c25', s: '#f2cfb8', w: '#f6f6f4', b: '#3fae5a' },
+    rows: [
+      '......kkkkk......',
+      '.....khhhhhk.....',
+      '.....khhhhhk.....',
+      '.....khssshk.....',
+      '.....kkssskk.....',
+      '......kkskk......',
+      '....kkwwwwwkk....',
+      '...kwwwwwwwwwk...',
+      '..kwwkwwwwwkwwk..',
+      '..kwkkwwwwwkkwk..',
+      '.kwwkkwwwwwkkwwk.',
+      '.kssbbbbbbbbbssk.',
+      'kbbsssbsssbsssbbk',
+      'kbbbbbbkkkbbbbbbk',
+      '.kkkkkkkkkkkkkkk.',
     ],
   },
   note: {
@@ -42,10 +68,11 @@ const ICONS = {
 };
 
 // dim: greyed out, for a shield that is used up.
-export function iconSvg(name, dim = false) {
+// size: screen pixels per icon pixel.
+export function iconSvg(name, dim = false, size = 2) {
   const { pal, rows } = ICONS[name];
   const rects = rows.flatMap((row, y) => [...row].map((c, x) => (
     pal[c] ? `<rect x="${x}" y="${y}" width="1" height="1" fill="${pal[c]}"/>` : ''
   ))).join('');
-  return `<svg class="icon${dim ? ' dim' : ''}" width="${rows[0].length * 2}" height="${rows.length * 2}" viewBox="0 0 ${rows[0].length} ${rows.length}" shape-rendering="crispEdges" aria-hidden="true">${rects}</svg>`;
+  return `<svg class="icon icon-${name}${dim ? ' dim' : ''}" width="${rows[0].length * size}" height="${rows.length * size}" viewBox="0 0 ${rows[0].length} ${rows.length}" shape-rendering="crispEdges" aria-hidden="true">${rects}</svg>`;
 }
