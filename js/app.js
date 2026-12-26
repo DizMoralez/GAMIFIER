@@ -1,6 +1,6 @@
 import { CONFIG } from './config.js';
 import {
-  backupStatus, findAction, gameDay, ideaList, ideaTitleTaken, questProgress, regionStats, rewardStates, rubricList, scoreLog, stampDaysAgo,
+  backupStatus, findAction, gameDay, ideaList, ideaTitleTaken, questProgress, regionHours, regionStats, rewardStates, sanityInfo, rubricList, scoreLog, stampDaysAgo,
   streakCells, streakInfo, techniqueTaken,
 } from './engine.js';
 import { createStore, parseBackup, toBackupJson } from './storage.js';
@@ -57,13 +57,30 @@ function regionCardInner(id, stats) {
       <span class="card-level">Lv ${s.level}</span>
     </span>
     <span class="card-body" style="display:block">
-      <span class="card-skill">${esc(region.skill)}</span>
+      ${region.cardStreak ? streakLine(id) : `<span class="card-skill">${esc(region.skill)}</span>`}
       <span class="bar" style="display:block"><span class="bar-fill" data-bar="${id}" style="width:${pct}%"></span></span>
       <span class="card-stats">
         <span>${fmt(s.into)} / ${fmt(s.needed)} XP</span>
-        <span>Today: ${s.today}</span>
+        ${hoursText(id)}
+        <span>${recentLabel}: ${s.recent}</span>
       </span>
     </span>`;
+}
+
+const recentLabel = CONFIG.CARD_DAYS > 1 ? `${CONFIG.CARD_DAYS} days` : 'Today';
+const hoursText = id => {
+  const hours = regionHours(data.log, CONFIG, id);
+  return hours === null ? '' : `<span>${fmt(hours)} h</span>`;
+};
+
+// The streak and its status on a card: reached, or how many days are left.
+function streakLine(id) {
+  const info = streakInfo(data.log, CONFIG, id, Date.now());
+  const { status } = CONFIG.STREAKS[id];
+  const left = status.at - info.run;
+  return `<span class="streak-row num"><span>Streak: ${info.run} ${info.run === 1 ? 'day' : 'days'}</span>
+    <span class="streak-status${info.statusActive ? ' on' : ''}">${iconSvg(status.icon, !info.statusActive)}${
+  info.statusActive ? esc(status.name) : `${esc(status.name)} in ${left}`}</span></span>`;
 }
 
 // ----- screens -----
@@ -103,7 +120,7 @@ const openSkills = id => CONFIG.GROUPS[id].skills.filter(k => !isLocked(k));
 function groupCardInner(id, stats) {
   const group = CONFIG.GROUPS[id];
   const skills = openSkills(id);
-  const today = skills.reduce((n, k) => n + stats[k].today, 0);
+  const recent = skills.reduce((n, k) => n + stats[k].recent, 0);
   const rows = skills.map(k => {
     const s = stats[k];
     return `<span class="skill-row" data-region="${k}">
@@ -112,12 +129,12 @@ function groupCardInner(id, stats) {
         <span class="skill-row-lv">Lv ${s.level}</span>
       </span>
       <span class="bar skill-bar"><span class="bar-fill" data-bar="${k}" style="width:${(s.into / s.needed) * 100}%"></span></span>
-      <span class="card-stats"><span>${fmt(s.into)} / ${fmt(s.needed)} XP</span><span>Today: ${s.today}</span></span>
+      <span class="card-stats"><span>${fmt(s.into)} / ${fmt(s.needed)} XP</span>${hoursText(k)}<span>${recentLabel}: ${s.recent}</span></span>
     </span>`;
   }).join('');
   return `<span class="card-band">
       <span class="card-name">${esc(group.name)}</span>
-      <span class="card-level num">Today: ${today}</span>
+      <span class="card-level num">${recentLabel}: ${recent}</span>
     </span>
     <span class="card-body skill-rows">${rows}</span>`;
 }
@@ -139,6 +156,7 @@ const rewardVisible = r => {
 // Finished quests leave the active lists and live in the Quest Log.
 const activeQuests = () => visibleQuests().filter(q => !questDone(q.id));
 const finishedQuests = () => CONFIG.QUESTS.filter(q => questDone(q.id));
+const questColor = q => esc(q.color || q.home);
 const questFor = id => activeQuests().filter(q => q.home === id);
 const heroTitle = () => finishedQuests().filter(q => q.grantsTitle).map(q => q.grantsTitle).pop() || '';
 
@@ -153,15 +171,16 @@ function questOverview() {
   const rows = activeQuests().map(q => {
     const p = questProgress(q, data.log, CONFIG, now, scholars());
     const clear = p.complete || p.cleared;
-    return `<button class="pick quest-row" data-region="${esc(q.home)}" data-key="quest-${esc(q.id)}" data-act="go" data-to="${esc(q.home)}">
+    return `<button class="pick quest-row" data-region="${questColor(q)}" data-key="quest-${esc(q.id)}" data-act="go" data-to="${esc(q.home)}">
       ${ARROW}
       <span class="pick-main">
         <span class="quest-row-head">
           <span class="pick-label">${esc(q.title)}</span>
           <span class="quest-count num${clear ? ' clear' : ''}">${clear && p.done === p.target ? 'CLEAR' : `${p.done}/${p.target}`}</span>
         </span>
-        <span class="pick-sub">${escDigits(q.goal)}${q.type === 'streak' && p.streak ? ` · <span class="digits">${p.streak}</span> day streak` : ''}</span>
-        <span class="pips" aria-hidden="true">${pips(p)}</span>
+        <span class="pick-sub">${escDigits(p.stage ? `Now: ${p.stage.label}` : q.goal)}${q.type === 'streak' && p.streak ? ` · <span class="digits">${p.streak}</span> day streak` : ''}</span>
+        ${p.stages ? `<span class="part-chips">${p.stages.flatMap(s => s.parts).map(part => `<span class="part-chip ${part.state}">${esc(part.label)}</span>`).join('')}</span>`
+    : `<span class="pips" aria-hidden="true">${pips(p)}</span>`}
       </span>
     </button>`;
   }).join('');
@@ -172,10 +191,10 @@ function questOverview() {
 }
 
 function questLogView() {
-  const rows = finishedQuests().map(q => `<section class="box quest" data-region="${esc(q.home)}">
+  const rows = finishedQuests().map(q => `<section class="box quest" data-region="${questColor(q)}">
     <h2 class="title">${esc(q.title)}</h2>
     <p class="dim">${escDigits(q.goal)}</p>
-    <p class="reward-line">${esc(q.rewardLine || 'Quest clear!')}</p>
+    <p class="reward-line">${escDigits(q.rewardLine || 'Quest clear!')}</p>
   </section>`).join('');
   return `
     ${backButton()}
@@ -204,6 +223,12 @@ function questPanel(q) {
   if (q.type === 'streak') {
     // A streak with carried days shows its own panel; the quest then shows only what was logged in the app.
     body = streakBody(p.info, CONFIG.STREAKS[q.streak].carry ? 'Logged in a row' : 'Streak');
+  } else if (q.type === 'parts') {
+    body = p.stages.map(s => `<div class="song-stage${s.open ? '' : ' locked'}">
+      ${s.parts.length > 1 ? `<p class="song-stage-name">${esc(s.label)}</p>` : ''}
+      <div class="song-parts">${s.parts.map(part => `<button class="song-part ${part.state}" data-act="part" data-quest="${esc(q.id)}" data-part="${esc(part.id)}"${
+    part.state === 'open' ? '' : ' disabled'}><span>${esc(part.label)}</span><span>${{ done: 'DONE', locked: 'LOCKED' }[part.state] || `+${part.xp}`}</span></button>`).join('')}</div>
+    </div>`).join('');
   } else {
     const cells = Array.from({ length: p.target }, (_, i) => (
       `<span class="day${i < p.done ? ' done' : ''}">${i + 1}</span>`)).join('');
@@ -211,25 +236,25 @@ function questPanel(q) {
     <div class="week" aria-label="${p.done} of ${p.target} ${esc(q.unit || '')}">${cells}</div>`;
   }
   const reward = q.rewardLine || 'Quest clear!';
-  return `<section class="box quest" data-region="${esc(q.home)}">
+  return `<section class="box quest" data-region="${questColor(q)}">
     <h2 class="title">QUEST: ${esc(q.title)}</h2>
     <p class="dim">${escDigits(q.goal)}</p>
     ${body}
-    <p class="reward-line${done ? '' : ' pending'}">${esc(reward)}</p>
+    <p class="reward-line${done ? '' : ' pending'}">${escDigits(reward)}</p>
   </section>`;
 }
 
 // The category's streak, its shield and its status. Left out while a streak quest shows the same thing.
-function streakPanel(id) {
+function streakPanel(id, always = false) {
   const def = CONFIG.STREAKS[id];
-  if (!def || (!def.carry && questFor(id).some(q => q.type === 'streak'))) return '';
+  if (!def || (!always && !def.carry && questFor(id).some(q => q.type === 'streak'))) return '';
   const info = streakInfo(data.log, CONFIG, id, Date.now());
   const st = def.status;
   const status = !st ? '' : info.statusActive
-    ? `<p class="status-line">${iconSvg(st.icon)}${esc(st.name)}</p>`
+    ? `<p class="status-line">${iconSvg(st.icon, false, 3)}${esc(st.name)}</p>`
     : `<p class="dim">${escDigits(`${st.at} days in a row earns ${st.name}`)}</p>`;
   return `<section class="box quest" data-region="${esc(id)}">
-    <h2 class="title">${esc(def.name)} STREAK</h2>
+    <h2 class="title">${esc(def.title || `${def.name} STREAK`)}</h2>
     ${streakBody(info)}
     ${status}
   </section>`;
@@ -239,6 +264,25 @@ const statusChips = () => Object.entries(CONFIG.STREAKS)
   .filter(([id, def]) => def.status && streakInfo(data.log, CONFIG, id, Date.now()).statusActive)
   .map(([id, def]) => `<span class="tag status" data-region="${esc(id)}">${iconSvg(def.status.icon)}${esc(def.status.name)}</span>`)
   .join('');
+
+// Sanity: one tap on the hours slept each morning. Afterwards it shows the bar, and EDIT sets it again.
+function sanityPanel() {
+  const def = CONFIG.SANITY;
+  if (!def) return '';
+  const s = sanityInfo(data.log, CONFIG, Date.now());
+  const hours = e => (def.choices.find(c => c.hours === e.hours) || { label: e.hours }).label;
+  const mood = !s ? '' : s.value <= def.danger ? 'danger' : s.value <= def.low ? 'low' : 'good';
+  const body = s ? `<div class="hp ${mood}"><div class="hp-in"><div class="hp-fill" style="width:${s.value}%"></div></div></div>
+      <div class="sanity-foot"><span class="num">${Number.isFinite(s.base.sanity) ? 'Set by feel' : `Slept ${esc(hours(s.base))} h`}</span>
+        <button class="action" data-act="sanityChange">EDIT</button></div>`
+    : `<p class="dim">Hours slept?</p><div class="sleep-row">${def.choices.map(c =>
+        `<button class="sleep-btn" data-act="sleep" data-hours="${c.hours}" aria-label="${esc(c.label)} hours">${esc(c.label)}</button>`).join('')}</div>
+      <button class="action" data-act="sanityFeel">${ARROW}SET BY FEEL</button>`;
+  return `<section class="box sanity" data-region="sanity">
+    <div class="sanity-head"><h2 class="title">SANITY</h2><span class="title">${s ? `${s.value}/100` : '?'}</span></div>
+    ${body}
+  </section>`;
+}
 
 function todayXp() {
   const scores = scoreLog(data.log, CONFIG);
@@ -260,6 +304,7 @@ function homeView(_route, stats) {
       ${heroTitle() ? `<p class="hero-rank">${esc(heroTitle().toUpperCase())}</p>` : ''}
       <div class="chips">${statusChips()}${warmedToday() ? '<span class="tag">WARMED +20%</span>' : ''}<span class="tag">TODAY +${fmt(todayXp())}</span></div></div></section>
     ${backupNudge()}
+    ${sanityPanel()}
     ${questOverview()}
     ${cards}
     <nav class="box menu">
@@ -271,7 +316,7 @@ function homeView(_route, stats) {
     <p class="version num" id="sync-line">${esc(CONFIG.APP_NAME)} v${esc(CONFIG.VERSION)} · ${syncLabel()}</p>`;
 }
 
-const xpText = a => (a.choices ? `+${a.perHour / 60}/min` : a.perHour ? `+${a.perHour}/hr` : `+${a.xp}`);
+const xpText = a => (a.session ? `+${a.xp}/${a.xp + a.bonus}` : a.choices ? `+${a.perHour / 60}/min` : a.perHour ? `+${a.perHour}/hr` : `+${a.xp}`);
 // The game day the next entry lands on (today, or the day picked in "Log for").
 const logDay = () => gameDay(stampDaysAgo(Date.now(), backdate), CONFIG);
 // A oncePerDay action already logged that day is shown done and can't be tapped again.
@@ -346,16 +391,24 @@ function regionView(id, stats) {
   const region = CONFIG.REGIONS[id];
   // A region whose actions are all logged elsewhere (Fortune: calendar sync and the roster) has nothing to backdate.
   const loggable = region.actions.some(a => !a.hidden);
+  const shown = region.actions.filter(a => !a.hidden);
+  const sets = (region.sets || []).map(set => `<section class="box menu" data-region="${id}">
+      <h2 class="title set-head">${iconSvg(set.icon, false, 3)}${esc(set.label)}</h2>
+      ${shown.filter(a => a.set === set.id).map(a => actionPick(id, a)).join('')}
+    </section>`).join('');
   return `
     ${backButton()}
-    <section class="box card card-static" data-region="${id}">${regionCardInner(id, stats)}</section>
+    ${region.cardStreak ? streakPanel(id, true) : ''}
+    <section class="box card card-static${region.cardStreak ? ' no-line' : ''}" data-region="${id}">${regionCardInner(id, stats)}</section>
+    ${CONFIG.SANITY && CONFIG.SANITY.region === id ? sanityPanel() : ''}
     ${loggable ? dayPicker() : ''}
+    ${sets}
     <section class="box menu">${id === CONFIG.ROSTER_REGION ? pick({
       key: 'nav-scholars', attrs: 'data-act="go" data-to="scholars"', label: 'Scholars',
-      sub: 'Roster, recruit, remove', right: `<span class="pick-xp">${scholars().length}</span>` }) : ''}${region.actions.filter(a => !a.hidden).map(a => actionPick(id, a) + (a.idea ? workingOnPick(id) : '')).join('')}</section>
+      sub: 'Roster, recruit, remove', right: `<span class="pick-xp">${scholars().length}</span>` }) : ''}${shown.filter(a => !a.set).map(a => actionPick(id, a) + (a.idea ? workingOnPick(id) : '')).join('')}</section>
     ${region.ideas ? ideasPanel(id) : ''}
     ${questFor(id).map(questPanel).join('')}
-    ${streakPanel(id)}`;
+    ${region.cardStreak ? '' : streakPanel(id)}`;
 }
 
 // ----- ideas pipeline (TikTok Studio) -----
@@ -404,8 +457,21 @@ const techLabel = e => cap((findAction(CONFIG, e.region, e.action) || {}).noun |
 
 const entryLabel = e => {
   const action = findAction(CONFIG, e.region, e.action);
-  return action ? action.label : (CONFIG.RETIRED || {})[`${e.region}.${e.action}`] || e.action;
+  return action ? action.logged || action.label : (CONFIG.RETIRED || {})[`${e.region}.${e.action}`] || e.action;
 };
+
+// What a studio session, a finished song part or a sanity entry says about itself.
+const RESULTS = { success: 'Success', notyet: 'Not yet' };
+function entryDetail(e) {
+  const quest = e.quest && CONFIG.QUESTS.find(q => q.id === e.quest);
+  const part = quest && quest.stages && quest.stages.flatMap(s => s.parts).find(p => p.id === e.part);
+  return [
+    e.tag, e.song, RESULTS[e.result],
+    quest && `${quest.title}: ${part ? part.label : e.part}`,
+    Number.isFinite(e.hours) && `${(CONFIG.SANITY?.choices.find(c => c.hours === e.hours) || { label: e.hours }).label} h`,
+    Number.isFinite(e.sanity) && `Sanity ${e.sanity}`,
+  ].filter(Boolean).join(' · ');
+}
 
 function historyView() {
   const scores = scoreLog(data.log, CONFIG);
@@ -417,6 +483,7 @@ function historyView() {
         ${e.technique ? `<div class="dim">${esc(techLabel(e))}: ${esc(e.technique)}</div>` : ''}
         ${e.title ? `<div class="dim">Idea: ${esc(e.title)}</div>` : ''}
         ${e.ideaId && ideaTitles.has(e.ideaId) ? `<div class="dim">For: ${esc(ideaTitles.get(e.ideaId))}</div>` : ''}
+        ${entryDetail(e) ? `<div class="dim">${escDigits(entryDetail(e))}</div>` : ''}
         ${e.note ? `<div class="dim">"${esc(e.note)}"</div>` : ''}
         <div class="dim num">${esc(formatWhen(e.ts))}${e.minutes ? ` · ${e.minutes} min` : ''}</div>
       </div>
@@ -590,7 +657,9 @@ function logEntry(regionId, actionId, extra = {}) {
   const after = render()[regionId];
   const earned = scoreLog(data.log, CONFIG).get(entry.id);
   const cleared = finishedQuests().filter(q => !clearedBefore.has(q.id));
-  toast(`+${earned} XP: ${action.label}${backdate && !extra.ts ? ` (${dayLabel(backdate)})` : ''}${cleared.map(q => ` · QUEST CLEAR: ${q.title}${q.rewardXp ? ` +${q.rewardXp} XP` : ''}`).join('')}`, entry.id);
+  const what = action.part ? entryDetail(entry) : entryLabel(entry);
+  const sanity = action.status && sanityInfo(data.log, CONFIG, Date.now());
+  toast(sanity ? `SANITY ${sanity.value}/100` : `+${earned} XP: ${what}${backdate && !extra.ts ? ` (${dayLabel(backdate)})` : ''}${cleared.map(q => ` · QUEST CLEAR: ${q.title}${q.rewardXp ? ` +${q.rewardXp} XP` : ''}`).join('')}`, entry.id);
   if (after.level > before.level) showLevelUp(regionId, after.level);
   else animateBar(regionId, (before.into / before.needed) * 100);
 }
@@ -862,6 +931,92 @@ function readStart(minutes) {
   const start = new Date(now.getFullYear(), now.getMonth(), now.getDate(), Number(h), Number(m || 0));
   if (start.getTime() > now.getTime() + 60000) start.setDate(start.getDate() - 1); // not in the future, so yesterday
   return { ts: Math.min(start.getTime() + (minutes || 0) * 60000, Date.now()) };
+}
+
+// A studio session: what it was, how long, which song. The result buttons log it.
+function openSessionDialog(regionId, action) {
+  const sessions = data.log.filter(e => e.region === regionId && e.action === action.id).sort((a, b) => b.ts - a.ts);
+  const current = activeQuests().find(q => q.type === 'parts' && q.region === regionId);
+  const songs = [...new Map([...CONFIG.QUESTS.filter(q => q.color === regionId).map(q => q.title), ...sessions.map(e => e.song)]
+    .filter(Boolean).map(s => [s.toLowerCase(), s])).values()];
+  const picked = sessions[0]?.song || current?.title || '';
+  const ADD_NEW = '+new';
+  const STEP = 30;
+  let tag = '';
+  let minutes = 60;
+  const show = () => {
+    $('#step-value').textContent = `${minutes / 60} h`;
+    for (const el of document.querySelectorAll('.tag-btn')) el.setAttribute('aria-pressed', String(el.textContent === tag));
+  };
+  const step = by => () => { minutes = Math.max(STEP, Math.min(720, minutes + by)); show(); };
+  const log = result => () => {
+    if (!tag) { $('#dialog-error').textContent = `Pick ${action.tags.slice(0, -1).join(', ')} or ${action.tags.at(-1)}.`; return; }
+    const adding = $('#song').value === ADD_NEW;
+    const typed = (adding ? $('#song-new') : $('#song')).value.trim().replace(/\s+/g, ' ');
+    const song = songs.find(s => s.toLowerCase() === typed.toLowerCase()) || typed;
+    if (adding && !song) { $('#dialog-error').textContent = 'Enter the song name.'; return; }
+    const extra = { tag, result, ...(song ? { song } : {}), minutes, ...noteValue() };
+    closeDialog();
+    logEntry(regionId, action.id, extra);
+  };
+  const resultButton = (name, label, xp) => `<button type="button" class="action choice" data-dialog="${name}">${ARROW}<span>${label}</span><span class="choice-xp">+${xp} XP</span></button>`;
+  openDialog(`
+    <h2 class="title">Studio session</h2>
+    <div class="tag-row">${action.tags.map((t, i) => `<button type="button" class="tag-btn" data-dialog="tag${i}" aria-pressed="false">${esc(t)}</button>`).join('')}</div>
+    <div class="stepper">
+      <button type="button" class="action step" data-dialog="minus" aria-label="Less">-</button>
+      <span class="stepper-value num" id="step-value"></span>
+      <button type="button" class="action step" data-dialog="plus" aria-label="More">+</button>
+    </div>
+    <label>Song (optional)
+      <select id="song"><option value="">No song</option>${songs.map(s =>
+    `<option value="${esc(s)}"${s.toLowerCase() === picked.toLowerCase() ? ' selected' : ''}>${esc(s)}</option>`).join('')}<option value="${ADD_NEW}">+ Add new</option></select></label>
+    <label id="song-new-row" hidden>Song name
+      <input id="song-new" maxlength="60" autocomplete="off"></label>
+    ${noteField('')}
+    <p class="error" id="dialog-error"></p>
+    <div class="stack">
+      ${resultButton('success', 'SUCCESS', action.xp + action.bonus)}
+      ${resultButton('notyet', 'NOT YET', action.xp)}
+      ${CANCEL}
+    </div>`, {
+    ...Object.fromEntries(action.tags.map((t, i) => [`tag${i}`, () => { tag = t; $('#dialog-error').textContent = ''; show(); }])),
+    minus: step(-STEP), plus: step(STEP),
+    success: log('success'), notyet: log('notyet'),
+    cancel: closeDialog,
+  });
+  $('#song').addEventListener('change', () => {
+    $('#song-new-row').hidden = $('#song').value !== ADD_NEW;
+    if ($('#song').value === ADD_NEW) $('#song-new').focus();
+  });
+  show();
+}
+
+// Sanity entries are always for now, whatever day is picked in "Log for".
+const logSanity = (actionId, extra) => logEntry(CONFIG.SANITY.region, actionId, { ...extra, ts: Date.now() });
+
+function openFeelDialog() {
+  const feel = CONFIG.SANITY.feel;
+  openDialog(`
+    <h2 class="title">How do you feel?</h2>
+    <div class="stack">${feel.map((f, i) => `<button type="button" class="action choice" data-dialog="f${i}">${ARROW}<span>${esc(f.label)}</span><span class="choice-xp">${f.value}</span></button>`).join('')}</div>
+    <div class="stack">${CANCEL}</div>`, {
+    ...Object.fromEntries(feel.map((f, i) => [`f${i}`, () => { closeDialog(); logSanity('feel', { sanity: f.value }); }])),
+    cancel: closeDialog,
+  });
+}
+
+function openSleepDialog() {
+  const choices = CONFIG.SANITY.choices;
+  openDialog(`
+    <h2 class="title">Edit sanity</h2>
+    <p class="dim">Hours slept?</p>
+    <div class="sleep-row">${choices.map((c, i) => `<button type="button" class="sleep-btn" data-dialog="h${i}" aria-label="${esc(c.label)} hours">${esc(c.label)}</button>`).join('')}</div>
+    <div class="stack">${dialogButton('feel', 'SET BY FEEL')}${CANCEL}</div>`, {
+    ...Object.fromEntries(choices.map((c, i) => [`h${i}`, () => { closeDialog(); logSanity('sleep', { hours: c.hours }); }])),
+    feel: openFeelDialog,
+    cancel: closeDialog,
+  });
 }
 
 // Fixed lengths, no timer (meditation): one button per length, each shows its XP.
@@ -1381,7 +1536,9 @@ const actions = {
   log(el) {
     const regionId = el.dataset.regionId;
     const action = findAction(CONFIG, regionId, el.dataset.action);
-    if (action.idea) {
+    if (action.session) {
+      openSessionDialog(regionId, action);
+    } else if (action.idea) {
       openIdeaDialog(regionId, action);
     } else if (action.feature) {
       openFeatureDialog(regionId, action);
@@ -1402,6 +1559,18 @@ const actions = {
       logEntry(regionId, action.id);
     }
   },
+  part(el) {
+    const quest = CONFIG.QUESTS.find(q => q.id === el.dataset.quest);
+    const part = questProgress(quest, data.log, CONFIG, Date.now()).stages.flatMap(s => s.parts).find(p => p.id === el.dataset.part);
+    openConfirm(`${part.label} finished?`, `${quest.title}. +${part.xp} XP.`, 'YES, FINISHED', () => {
+      logEntry(quest.region, CONFIG.REGIONS[quest.region].actions.find(a => a.part).id, { quest: quest.id, part: part.id });
+    });
+  },
+  sleep(el) {
+    logSanity('sleep', { hours: Number(el.dataset.hours) });
+  },
+  sanityFeel: openFeelDialog,
+  sanityChange: openSleepDialog,
   timerStop() {
     if (!timer) return;
     const { region, action } = timer;

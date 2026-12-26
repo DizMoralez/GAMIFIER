@@ -63,13 +63,15 @@ export const countsFor = (cfg, id, e) => {
   return !!def && def.regions.includes(e.region) && !(def.skip || []).includes(e.action);
 };
 
+// 'YYYY-MM-DD' as a calendar day.
+const dateDay = s => { const [y, m, d] = s.split('-').map(Number); return dayNumber(new Date(y, m - 1, d, 12).getTime()); };
+
 // carry: { from, to } ('YYYY-MM-DD', both included) are practice days done before the app existed.
 // They count for the streak (its row, shield and status) but pay no XP and never count for a quest.
 function carriedDays(def) {
   if (!def || !def.carry) return [];
-  const day = s => { const [y, m, d] = s.split('-').map(Number); return dayNumber(new Date(y, m - 1, d, 12).getTime()); };
   const out = [];
-  for (let d = day(def.carry.from); d <= day(def.carry.to); d++) out.push(d);
+  for (let d = dateDay(def.carry.from); d <= dateDay(def.carry.to); d++) out.push(d);
   return out;
 }
 
@@ -196,6 +198,24 @@ export function questCount(quest, log) {
   return (quest.startCount || 0) + logged;
 }
 
+// The stages of a parts quest. A part's state is 'done', 'open' or 'locked' (its stage waits for the one before).
+export function questStages(quest, log) {
+  const logged = new Set(log.filter(e => e.region === quest.region && e.quest === quest.id).map(e => e.part));
+  let open = true;
+  return quest.stages.map(stage => {
+    const parts = stage.parts.map(p => {
+      const done = !!p.done || logged.has(p.id);
+      return { id: p.id, label: p.label, xp: partXp(quest, p), state: done ? 'done' : open ? 'open' : 'locked' };
+    });
+    const complete = parts.every(p => p.state === 'done');
+    const result = { label: stage.label, parts, open, complete };
+    open = open && complete;
+    return result;
+  });
+}
+
+const partXp = (quest, part) => (part.done ? 0 : part.xp ?? quest.partXp);
+
 // One shape for every quest type, for the UI.
 //   done:   finished for good (completed before the app tracked it).
 //   streak: `days` practice days in a row on CONFIG.STREAKS[quest.streak]; complete once any run got there.
@@ -209,6 +229,12 @@ export function questProgress(quest, log, cfg, now, roster = cfg.SCHOLARS) {
   if (quest.type === 'count') {
     const count = questCount(quest, log);
     return { done: Math.min(count, quest.target), target: quest.target, complete: count >= quest.target };
+  }
+  if (quest.type === 'parts') {
+    const stages = questStages(quest, log);
+    const parts = stages.flatMap(s => s.parts);
+    const done = parts.filter(p => p.state === 'done').length;
+    return { done, target: parts.length, complete: done === parts.length, stages, stage: stages.find(s => !s.complete) };
   }
   const info = streakInfo(log, cfg, quest.streak, now, false);
   const cleared = info.longest >= quest.days;
@@ -231,7 +257,9 @@ export function findAction(cfg, regionId, actionId) {
 
 // Flat XP, or for perHour actions XP prorated by the minutes on the entry.
 // A perHour action that also has `xp` pays that to old entries logged without minutes.
+// A session pays by its result: 'success' or 'notyet'.
 export function entryXp(action, entry) {
+  if (action.session) return action.xp + (entry.result === 'success' ? action.bonus : 0);
   if (!action.perHour) return action.xp;
   if (!Number.isFinite(entry.minutes) && action.xp) return action.xp;
   return Math.round(action.perHour * Math.max(0, entry.minutes || 0) / 60);
@@ -261,8 +289,16 @@ export function scoreLog(log, cfg) {
   const scores = new Map();
   for (const e of [...log].sort((a, b) => a.ts - b.ts)) {
     const action = findAction(cfg, e.region, e.action);
-    let xp = action ? entryXp(action, e) : 0;
+    let xp = action && !action.part ? entryXp(action, e) : 0;
     const day = gameDay(e.ts, cfg);
+    // A song part pays what its quest says, the first time it is finished.
+    if (action && action.part) {
+      const quest = cfg.QUESTS.find(q => q.type === 'parts' && q.id === e.quest);
+      const part = quest && quest.stages.flatMap(s => s.parts).find(p => p.id === e.part);
+      const key = `${e.quest}|${e.part}`;
+      if (part && !onceDone.has(key)) xp = partXp(quest, part);
+      onceDone.add(key);
+    }
     // oncePerDay: only the first one of a game day pays.
     if (action && action.oncePerDay) {
       const key = `${e.region}|${e.action}|${day}`;
@@ -299,12 +335,42 @@ export function regionStats(log, cfg, now) {
     const entries = log.filter(e => e.region === id);
     const xp = entries.reduce((sum, e) => sum + scores.get(e.id), cfg.REGIONS[id].startXp || 0)
       + questBonusXp(log, cfg, id, now);
+    const since = days => entries.filter(e => gameDay(e.ts, cfg) > today - days && gameDay(e.ts, cfg) <= today
+      && !(findAction(cfg, id, e.action) || {}).status).length;
     stats[id] = {
       ...levelFromXp(xp, cfg.LEVELS),
-      today: entries.filter(e => gameDay(e.ts, cfg) === today).length,
+      today: since(1),
+      recent: since(cfg.CARD_DAYS || 1),
     };
   }
   return stats;
+}
+
+// ----- hours and sanity -----
+
+// Hours of a region with `hoursBase`: what was counted up to `until`, plus the sessions logged for later days.
+export function regionHours(log, cfg, regionId) {
+  const base = cfg.REGIONS[regionId].hoursBase;
+  if (!base) return null;
+  const until = dateDay(base.until);
+  const minutes = log.filter(e => e.region === regionId && gameDay(e.ts, cfg) > until)
+    .reduce((sum, e) => sum + (e.minutes || 0), 0);
+  return base.hours + Math.round(minutes / 6) / 10;
+}
+
+// Today's sanity: { value, base }, or null until hours slept or a feeling is logged that day. The latest of those
+// is the base. Hours slept take every top-up of the day; a feeling already includes what came before it.
+export function sanityInfo(log, cfg, now) {
+  const def = cfg.SANITY;
+  if (!def) return null;
+  const today = gameDay(now, cfg);
+  const day = log.filter(e => e.region === def.region && gameDay(e.ts, cfg) === today).sort((a, b) => a.ts - b.ts);
+  const base = day.filter(e => Number.isFinite(e.hours) || Number.isFinite(e.sanity)).pop();
+  if (!base) return null;
+  const felt = Number.isFinite(base.sanity);
+  const start = felt ? base.sanity : def.sleep.find(s => base.hours >= s.hours).value;
+  const extra = day.filter(e => !felt || e.ts > base.ts).reduce((sum, e) => sum + (def.topUps[e.action] || 0), 0);
+  return { value: Math.max(0, Math.min(100, start + extra)), base };
 }
 
 // ----- techniques -----
@@ -377,6 +443,7 @@ function isUnlocked(unlock, log, cfg, roster) {
     if (quest.type === 'done') return true;
     if (quest.type === 'roster') return roster.length >= quest.target;
     if (quest.type === 'count') return questCount(quest, log) >= quest.target;
+    if (quest.type === 'parts') return questStages(quest, log).every(s => s.complete);
     return longestRun(log, cfg, quest.streak, false) >= quest.days;
   }
   if (unlock.type === 'streak') return longestRun(log, cfg, unlock.streak, false) >= unlock.days;

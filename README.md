@@ -1,6 +1,6 @@
 # GAMIFIER v1
 
-Phone-first PWA: a real-life RPG habit logger with three regions: Fortune (School), Spirit (meditation) and Mastery (guitar, bass and vocals). Quests show on the home screen. Plain HTML, CSS and JS with no build step. Data stays on the device unless you connect sync.
+Phone-first PWA: a real-life RPG habit logger with three regions: Fortune (School), Spirit (meditation, banya, yoga, plus the daily Sanity bar) and Mastery (guitar, vocals and production). Quests show on the home screen. Plain HTML, CSS and JS with no build step. Data stays on the device unless you connect sync.
 
 ## Sync (optional)
 
@@ -43,17 +43,17 @@ The repo root is YANCHI's PWA and runs with no build step. Mariam's game (MARIAM
 
 - `js/config.js`: XP, levels, streak bonus, quests and rewards. This is the file to edit.
 - `js/engine.js`: pure game rules. Everything is derived from the log.
-- `js/icons.js`: pixel icons for statuses (flower, note) and the shield.
+- `js/icons.js`: pixel icons for statuses (lotus, note) and the shield.
 - `js/storage.js`: the saved data on the device (app.js also keeps the timer and sync queue there).
 - `js/sync.js`: the Google Sheet connection. `server/Code.gs` is the script it talks to.
 - `js/app.js`: screens and events.
 - `sw.js`: offline cache. Network first, saved copy only when offline or slow; a new `CACHE` name reloads open pages. If you add a file the app needs, add it to `FILES` here too.
-- `tools/draw_portrait.py`: draws YANCHI's 32x32 chibi portrait (the old 96x96 bust is `tools/draw_portrait_anime.py`) and writes `js/sprite.js`. Edit this, not `sprite.js`.
+- `tools/draw_portrait.py`: draws YANCHI's 64x64 portrait (the old 96x96 bust is `tools/draw_portrait_anime.py`) and writes `js/sprite.js`. Edit this, not `sprite.js`.
 - `tools/make_icons.py`: redraws the icons from `js/sprite.js`. Run it after the portrait changes.
 
 ## Version
 
-Current: 1.14. `VERSION` in `js/config.js` shows at the bottom of Settings; `CACHE` in `sw.js` carries it too.
+Current: 1.15. `VERSION` in `js/config.js` shows at the bottom of Settings; `CACHE` in `sw.js` carries it too.
 
 ## Updating
 
