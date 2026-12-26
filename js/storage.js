@@ -66,7 +66,9 @@ export function parseBackup(text) {
     if (typeof e.note === 'string') entry.note = e.note;
     if (typeof e.technique === 'string') entry.technique = e.technique;
     if (typeof e.link === 'string') entry.link = e.link;
-    for (const k of ['title', 'rubric', 'ideaId']) if (typeof e[k] === 'string') entry[k] = e[k];
+    // Every other field an entry can carry. One missing here is lost the next time the app opens.
+    for (const k of ['hours', 'sanity']) if (Number.isFinite(e[k]) && e[k] >= 0) entry[k] = e[k];
+    for (const k of ['title', 'rubric', 'ideaId', 'tag', 'song', 'result', 'quest', 'part']) if (typeof e[k] === 'string') entry[k] = e[k];
     return entry;
   });
   const claimed = parsed.claimed && typeof parsed.claimed === 'object' ? parsed.claimed : {};

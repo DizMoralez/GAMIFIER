@@ -11,7 +11,7 @@ const SONG = {
 };
 
 export const CONFIG = {
-  VERSION: '1.14',
+  VERSION: '1.15',
   CHARACTER: 'YANCHI',
   // Player identity: app name (footer, backup file name, page title), home screen description,
   // and the prefix of every key this app keeps on the device (each player has their own).
@@ -26,7 +26,9 @@ export const CONFIG = {
     mastery: '#ee8a2a',
     guitar: '#ee8a2a',
     vocals: '#ec5f9c',
-    bass: '#9b6bd6',
+    production: '#9b6bd6',
+    bass: '#a3a3a3',   // greyed out, see REGIONS.bass
+    sanity: '#3aa6c4',
   },
 
   // Hour a new game day starts. Until then, sessions count for the previous day.
@@ -53,13 +55,19 @@ export const CONFIG = {
     },
     spirit: {
       name: 'SPIRIT',
-      skill: 'Meditation Practice',
+      skill: 'Meditation, banya, yoga',
       actions: [
         // choices: no timer, you pick the length. perHour 300 = 5 XP a minute, so 5 / 10 / 15 / 20 / 30 min = 25 / 50 / 75 / 100 / 150.
         // xp: what the old flat entries (logged before 1.11, without minutes) still earn.
         { id: 'guided', label: 'Guided session', sub: 'Balance app, 5 XP a minute', perHour: 300, choices: [5, 10, 15, 20, 30], xp: 50 },
         // 10 XP a minute: 5 / 10 / 15 / 20 / 30 min = 50 / 100 / 150 / 200 / 300.
         { id: 'unguided', label: 'Unguided sit', sub: '10 XP a minute', perHour: 600, choices: [5, 10, 15, 20, 30], xp: 100 },
+        // Flat per session, however long it was.
+        { id: 'banya', label: 'Banya', sub: 'Per session, any length', xp: 150 },
+        { id: 'yoga', label: 'Yoga', sub: 'Per session, any length', xp: 150 },
+        // status: sets SANITY (see below), pays no XP and is not counted in "Today".
+        { id: 'sleep', label: 'Sleep', xp: 0, hidden: true, status: true },
+        { id: 'feel', label: 'Sanity check', xp: 0, hidden: true, status: true },
       ],
     },
     // Mastery (see GROUPS) has no level of its own.
@@ -77,7 +85,24 @@ export const CONFIG = {
         SONG,
       ],
     },
+    production: {
+      name: 'PRODUCTION',
+      skill: 'Music production',
+      // Hours pay no XP, they are a counter. `hours` were counted from the calendar up to and including `until`;
+      // sessions logged for later days add to them.
+      hoursBase: { hours: 351, until: '2026-12-24' },
+      actions: [
+        // logged: what the entry is called in History. session: asks for a tag, hours, a song and how it went. Any real session pays xp, a success xp + bonus,
+        // "didn't happen" pays 0 and counts for nothing.
+        { id: 'session', label: 'Log session', logged: 'Studio session', sub: 'Any real session pays, a success pays more', session: true, xp: 25, bonus: 50,
+          tags: ['REC', 'MIX', 'EDIT', 'CREATE'] },
+        // part: a finished part of a song, ticked on its quest (type 'parts'), which also sets the XP.
+        { id: 'part', label: 'Song part finished', hidden: true, part: true },
+      ],
+    },
+    // greyed: shown in grey with its level, but nothing can be logged. Old entries keep their XP.
     bass: {
+      greyed: true,
       name: 'BASS',
       skill: 'Bass',
       actions: [
@@ -105,14 +130,14 @@ export const CONFIG = {
         BAND_ACTION,
       ],
     },
-    // Unbuilt ideas (Production, ...) stay out of this file and out of the UI.
+    // Unbuilt ideas stay out of this file and out of the UI.
     // They live in the IDEAS LOG in GAMIFIER_master.md until promoted.
   },
 
   // Groups: one card and one screen showing several skills, each with its own level.
   // Locked skills stay hidden until `locked` is removed.
   GROUPS: {
-    mastery: { name: 'MASTERY', skills: ['guitar', 'vocals', 'bass'] },
+    mastery: { name: 'MASTERY', skills: ['guitar', 'vocals', 'production', 'bass'] },
   },
 
   // The roster on the Scholars screen starts with these (edit there, not here).
@@ -130,16 +155,28 @@ export const CONFIG = {
 
   // Streaks, one per category. Any entry in `regions` (minus `skip` actions) makes that game day a practice day.
   // status: shown on the home screen while the current streak is at least `at` practice days. It goes when the streak breaks.
-  // icon: a key of js/icons.js.
+  // icon: a key of js/icons.js. title: the panel's heading, "<name> STREAK" when not set.
   STREAKS: {
     mastery: {
-      name: 'MUSIC', regions: ['guitar', 'bass', 'vocals'], skip: ['warmup'],
+      name: 'MUSIC', regions: ['guitar', 'bass', 'vocals', 'production'], skip: ['warmup', 'part'],
       status: { name: 'IN THE POCKET', icon: 'note', at: 7 },
     },
     spirit: {
-      name: 'MEDITATION', regions: ['spirit'],
+      name: 'FLOW STATE', title: 'FLOW STATE', regions: ['spirit'], skip: ['sleep', 'feel'],
       status: { name: 'FLOW STATE', icon: 'flower', at: 7 },
     },
+  },
+
+  // SANITY, 0 to 100, for one game day. Hours slept set it (the first row whose `hours` you reached), or how you feel.
+  // topUps: added by that day's entries, up to 100. Leave SANITY out to turn it off.
+  SANITY: {
+    region: 'spirit',
+    sleep: [{ hours: 7, value: 100 }, { hours: 6, value: 75 }, { hours: 5, value: 50 }, { hours: 4, value: 25 }, { hours: 0, value: 10 }],
+    // Buttons, in hours.
+    choices: [{ hours: 3, label: '<4' }, { hours: 4, label: '4' }, { hours: 5, label: '5' }, { hours: 6, label: '6' },
+      { hours: 7, label: '7' }, { hours: 8, label: '8' }, { hours: 9, label: '9+' }],
+    feel: [{ value: 100, label: 'SHARP' }, { value: 75, label: 'GOOD' }, { value: 50, label: 'SO-SO' }, { value: 25, label: 'LOW' }, { value: 10, label: 'FRIED' }],
+    topUps: { banya: 75, yoga: 25, guided: 15, unguided: 15 },
   },
 
   // One rest day (a shield) per category, used automatically: the first missed day is covered
@@ -181,7 +218,40 @@ export const CONFIG = {
   //   count:  counts entries of `actions` in `region` (from `since`, if set) up to `target`,
   //           on top of `startCount` already done before the app tracked it.
   //   roster: see below.
+  //   parts:  a song in stages. A stage opens once every part of the one before it is finished. A part pays `partXp`
+  //           (or its own `xp`) once, to the region's `part` action. done: finished before the app tracked it, pays nothing.
+  // color: a key of COLORS, when it should differ from `home`.
   QUESTS: [
+    {
+      id: 'songSheIsTheDevil', type: 'done', home: 'mastery', color: 'production',
+      title: 'She Is the Devil', goal: 'Release the song', rewardLine: 'Released 13.06.25',
+    },
+    {
+      id: 'songHuman', type: 'done', home: 'mastery', color: 'production',
+      title: 'Human', goal: 'Release the song', rewardLine: 'Released 21.05.26',
+    },
+    {
+      id: 'songCrybaby', type: 'done', home: 'mastery', color: 'production',
+      title: 'Crybaby', goal: 'Release the song', rewardLine: 'Released 18.08.26',
+    },
+    {
+      id: 'songNeverAgain', type: 'parts', home: 'mastery', color: 'production', region: 'production',
+      title: 'NEVER AGAIN',
+      goal: 'Record, mix, master, release',
+      partXp: 100,
+      stages: [
+        { label: 'Recording', parts: [
+          { id: 'drums', label: 'Drums', done: true },
+          { id: 'guitar', label: 'Guitar', done: true },
+          { id: 'bass', label: 'Bass', done: true },
+          { id: 'vocals', label: 'Vocals' },
+        ] },
+        { label: 'Mix', parts: [{ id: 'mix', label: 'Mix' }] },
+        { label: 'Master', parts: [{ id: 'master', label: 'Master' }] },
+        { label: 'Release', parts: [{ id: 'release', label: 'Release', xp: 300 }] },
+      ],
+      rewardLine: 'Reward: +100 XP a part, +300 XP on release',
+    },
     {
       // One-time, finished: 7 days of music in a row. The streak itself goes on (see STREAKS).
       id: 'backOnTrack',
@@ -206,27 +276,27 @@ export const CONFIG = {
     {
       // roster: counts the ACTIVE roster (CONFIG.SCHOLARS / Scholars screen), so removing a Scholar lowers it.
       id: 'classPart1',
-      grantsTitle: 'Teacher',   // shown under the name on the home screen once the quest is done
+      grantsTitle: 'Tutor',   // shown under the name on the home screen once the quest is done
       type: 'roster',
       home: 'fortune',
       title: 'Class in Session: Part I',
       goal: 'Reach 3 Scholars',
       target: 3,
       unit: 'Scholars',
-      rewardLine: 'Reward: title "Teacher"',
+      rewardLine: 'Reward: title "Tutor"',
     },
     {
       // after: stays hidden until that quest is complete (gradual unlock).
       id: 'classPart2',
-      grantsTitle: 'Senior Teacher',   // shown under the name on the home screen once the quest is done
+      grantsTitle: 'Teacher',   // shown under the name on the home screen once the quest is done
       type: 'roster',
       home: 'fortune',
       after: 'classPart1',
       title: 'Class in Session: Part II',
-      goal: 'Reach 7 Scholars',
-      target: 7,
+      goal: 'Reach 5 Scholars',
+      target: 5,
       unit: 'Scholars',
-      rewardLine: 'Reward: title "Senior Teacher"',
+      rewardLine: 'Reward: title "Teacher"',
     },
     {
       id: 'classPart3',
@@ -259,15 +329,16 @@ export const CONFIG = {
       unlock: { type: 'level', region: 'fortune', level: 4 },
     },
     {
+      // The ids of the title rewards are older than their names. Claims are saved by id, so they stay.
       id: 'teacher',
-      title: 'Title: Teacher',
+      title: 'Title: Tutor',
       requirement: 'Complete "Class in Session: Part I" (3 Scholars)',
       unlock: { type: 'quest', quest: 'classPart1' },
     },
     {
       id: 'seniorTeacher',
-      title: 'Title: Senior Teacher',
-      requirement: 'Complete "Class in Session: Part II" (7 Scholars)',
+      title: 'Title: Teacher',
+      requirement: 'Complete "Class in Session: Part II" (5 Scholars)',
       unlock: { type: 'quest', quest: 'classPart2' },
     },
     {

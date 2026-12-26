@@ -4,6 +4,7 @@ import {
   levelCost, levelFromXp, xpToReach, dayNumber, questDays, currentStreak, longestStreak,
   questWeek, scoreLog, regionStats, techniqueTaken, rewardStates, backupStatus, questProgress,
   streakInfo, streakCells, longestRun, streakDays, stampDaysAgo, gameDay, ideaList, ideaTitleTaken, rubricList,
+  questStages, regionHours, sanityInfo,
 } from '../js/engine.js';
 import { CONFIG as M } from '../players/mariam/config.js';
 import { spriteSvg as mariamPortrait } from '../players/mariam/sprite.js';
@@ -69,13 +70,13 @@ test('xp: deleting an entry recalculates level and total', () => {
   eq(regionStats(log.slice(1), CONFIG, at(3)).spirit.level, 1);
 });
 
-test('class quests: Teacher 3, Senior Teacher 7, Headmaster 10, counted from the active roster', () => {
+test('class quests: Tutor 3, Teacher 5, Headmaster 10, counted from the active roster', () => {
   const q = id => CONFIG.QUESTS.find(x => x.id === id);
   const names = n => Array.from({ length: n }, (_, i) => 'S' + i);
   eq(questProgress(q('classPart1'), [], CONFIG, at(0), names(2)), { done: 2, target: 3, complete: false });
   eq(questProgress(q('classPart1'), [], CONFIG, at(0), names(3)).complete, true);
-  eq(questProgress(q('classPart2'), [], CONFIG, at(0), names(6)).complete, false);
-  eq(questProgress(q('classPart2'), [], CONFIG, at(0), names(7)).complete, true);
+  eq(questProgress(q('classPart2'), [], CONFIG, at(0), names(4)).complete, false);
+  eq(questProgress(q('classPart2'), [], CONFIG, at(0), names(5)).complete, true);
   eq(questProgress(q('classPart3'), [], CONFIG, at(0), names(12)), { done: 10, target: 10, complete: true });
   eq(questProgress(q('classPart3'), [], CONFIG, at(0), names(9)).complete, false);
 });
@@ -84,9 +85,9 @@ test('class rewards follow the roster: removing a Scholar locks the title again'
   const names = n => Array.from({ length: n }, (_, i) => 'S' + i);
   const st = n => Object.fromEntries(rewardStates([], {}, CONFIG, names(n)).map(r => [r.id, r.state]));
   eq([st(3).teacher, st(3).seniorTeacher, st(3).headmaster], ['unlocked', 'locked', 'locked']);
-  eq([st(7).seniorTeacher, st(7).headmaster], ['unlocked', 'locked']);
+  eq([st(5).seniorTeacher, st(5).headmaster], ['unlocked', 'locked']);
   eq(st(10).headmaster, 'unlocked');
-  eq(st(6).seniorTeacher, 'locked');
+  eq(st(4).seniorTeacher, 'locked');
 });
 
 test('lesson and trial are hidden actions that still score', () => {
@@ -731,6 +732,79 @@ test('sync: only a Google script web app address and a full key are accepted', (
     try { readSyncConfig(u, k); } catch (err) { threw = true; }
     eq(threw, true);
   }
+});
+
+// ----- 1.15: production, song parts, sanity -----
+
+const session = (n, result, extra = {}) => entry('production', 'session', at(n), { tag: 'REC', minutes: 90, result, ...extra });
+const songPart = (n, part) => entry('production', 'part', at(n), { quest: 'songNeverAgain', part });
+const neverAgain = CONFIG.QUESTS.find(q => q.id === 'songNeverAgain');
+
+test('production: a session pays 25, a success 75, one that did not happen 0', () => {
+  eq(['success', 'notyet', 'no'].map(r => totalXp([session(0, r)])), [75, 25, 0]);
+});
+
+test('production: real sessions keep the music streak, missed ones and song parts do not', () => {
+  const run = log => streakInfo(log, CONFIG, 'mastery', at(1)).run;
+  eq(run([session(0, 'success'), session(1, 'notyet')]), 2);
+  eq(run([session(1, 'no'), songPart(1, 'vocals')]), 0);
+});
+
+test('production: hours start from the counted total and add later real sessions only', () => {
+  const on = (d, result) => entry('production', 'session', new Date(2026, 11, d, 20).getTime(), { minutes: 90, result });
+  eq(regionHours([], CONFIG, 'production'), 351);
+  eq(regionHours([on(24, 'success'), on(25, 'success'), on(26, 'notyet'), on(27, 'no')], CONFIG, 'production'), 354);
+  eq(regionHours([], CONFIG, 'guitar'), null);
+});
+
+test('song quest: a stage opens when the one before it is finished', () => {
+  const states = log => questStages(neverAgain, log).map(s => s.parts.map(p => p.state).join());
+  eq(states([]), ['done,done,done,open', 'locked', 'locked', 'locked']);
+  eq(states([songPart(0, 'vocals')]), ['done,done,done,done', 'open', 'locked', 'locked']);
+  const all = ['vocals', 'mix', 'master', 'release'].map((p, i) => songPart(i, p));
+  eq(questProgress(neverAgain, all.slice(0, 3), CONFIG, at(3)).complete, false);
+  eq(questProgress(neverAgain, all, CONFIG, at(3)).complete, true);
+});
+
+test('song quest: +100 a part, +300 for the release, once each, nothing for parts done before the app', () => {
+  eq(totalXp([songPart(0, 'vocals'), songPart(1, 'release')]), 400);
+  eq(totalXp([songPart(0, 'vocals'), songPart(1, 'vocals')]), 100);
+  eq(totalXp([songPart(0, 'drums')]), 0);
+});
+
+test('spirit: banya and yoga pay 150 and count for the streak, sleep and feelings do neither', () => {
+  eq(totalXp([entry('spirit', 'banya', at(0)), entry('spirit', 'yoga', at(1))]), 300);
+  eq(streakInfo([entry('spirit', 'banya', at(0)), entry('spirit', 'yoga', at(1))], CONFIG, 'spirit', at(1)).run, 2);
+  const status = [entry('spirit', 'sleep', at(1), { hours: 8 }), entry('spirit', 'feel', at(1), { sanity: 50 })];
+  eq(totalXp(status), 0);
+  eq(streakInfo(status, CONFIG, 'spirit', at(1)).run, 0);
+  eq(regionStats(status, CONFIG, at(1)).spirit.today, 0);
+});
+
+test('sanity: hours slept set it for one game day', () => {
+  const value = hours => sanityInfo([entry('spirit', 'sleep', at(0, 9), { hours })], CONFIG, at(0)).value;
+  eq([9, 7, 6, 5, 4, 3].map(value), [100, 100, 75, 50, 25, 10]);
+  eq(sanityInfo([entry('spirit', 'sleep', at(0, 9), { hours: 8 })], CONFIG, at(1)), null);
+  eq(sanityInfo([entry('spirit', 'banya', at(0))], CONFIG, at(0)), null);
+});
+
+test('sanity: top-ups stop at 100, a feeling replaces the number and already holds earlier top-ups', () => {
+  const log = [entry('spirit', 'guided', at(0, 8), { minutes: 10 }), entry('spirit', 'sleep', at(0, 9), { hours: 5 })];
+  eq(sanityInfo(log, CONFIG, at(0)).value, 65);
+  log.push(entry('spirit', 'yoga', at(0, 10)));
+  eq(sanityInfo(log, CONFIG, at(0)).value, 90);
+  eq(sanityInfo([...log, entry('spirit', 'banya', at(0, 11))], CONFIG, at(0)).value, 100);
+  log.push(entry('spirit', 'feel', at(0, 12), { sanity: 25 }));
+  eq(sanityInfo(log, CONFIG, at(0)).value, 25);
+  eq(sanityInfo([...log, entry('spirit', 'yoga', at(0, 13))], CONFIG, at(0)).value, 50);
+});
+
+test('backup keeps the studio, song part and sanity fields', () => {
+  const log = [session(0, 'success', { song: 'NEVER AGAIN' }), songPart(0, 'vocals'),
+    entry('spirit', 'sleep', at(0), { hours: 7 }), entry('spirit', 'feel', at(0), { sanity: 75 })];
+  const back = parseBackup(toBackupJson({ version: 1, log, claimed: {} })).log;
+  const keys = o => JSON.stringify(Object.entries(o).sort());
+  eq(back.map(keys), log.map(keys));
 });
 
 export function runTests() {

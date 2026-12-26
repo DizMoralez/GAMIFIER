@@ -10,7 +10,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 BACKGROUND = (0x7a, 0x7a, 0x7a)
-# Pixel scale per icon size. The sprite stays inside the central area that
+# Pixel scale per icon size for a 32-pixel portrait (a 64-pixel one gets half). The sprite stays inside the central area that
 # iOS and maskable icon masks never crop.
 SIZES = {180: 4, 192: 4, 512: 12}
 
@@ -67,7 +67,7 @@ def main():
     assert rows and len({len(r) for r in rows}) == 1, 'sprite rows must be the same length'
     (ROOT / 'icons').mkdir(exist_ok=True)
     for size, scale in SIZES.items():
-        (ROOT / 'icons' / f'icon-{size}.png').write_bytes(render(rows, colors, size, scale))
+        (ROOT / 'icons' / f'icon-{size}.png').write_bytes(render(rows, colors, size, scale * 32 // len(rows)))
 
 
 if __name__ == '__main__':
