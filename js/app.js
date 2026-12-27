@@ -57,7 +57,7 @@ function regionCardInner(id, stats) {
       <span class="card-level">Lv ${s.level}</span>
     </span>
     <span class="card-body" style="display:block">
-      ${region.cardStreak ? streakLine(id) : `<span class="card-skill">${esc(region.skill)}</span>`}
+      ${region.cardStreak ? '' : `<span class="card-skill">${esc(region.skill)}</span>`}
       <span class="bar" style="display:block"><span class="bar-fill" data-bar="${id}" style="width:${pct}%"></span></span>
       <span class="card-stats">
         <span>${fmt(s.into)} / ${fmt(s.needed)} XP</span>
@@ -73,14 +73,23 @@ const hoursText = id => {
   return hours === null ? '' : `<span>${fmt(hours)} h</span>`;
 };
 
-// The streak and its status on a card: reached, or how many days are left.
-function streakLine(id) {
+// The streak on a home card: the status icon, lit once the status is reached, and the days in a row.
+function streakMark(id) {
   const info = streakInfo(data.log, CONFIG, id, Date.now());
   const { status } = CONFIG.STREAKS[id];
-  const left = status.at - info.run;
-  return `<span class="streak-row num"><span>Streak: ${info.run} ${info.run === 1 ? 'day' : 'days'}</span>
-    <span class="streak-status${info.statusActive ? ' on' : ''}">${iconSvg(status.icon, !info.statusActive)}${
-  info.statusActive ? esc(status.name) : `${esc(status.name)} in ${left}`}</span></span>`;
+  return `<span class="streak-mark" aria-label="${info.run} days in a row${info.statusActive ? `, ${esc(status.name)}` : ''}">${iconSvg(status.icon, !info.statusActive)}${info.run}</span>`;
+}
+
+// A home card without the small print.
+function leanCardInner(id, stats) {
+  const region = CONFIG.REGIONS[id];
+  const s = stats[id];
+  return `<span class="card-band">
+      <span class="card-name">${esc(region.name)}</span>
+      ${region.cardStreak ? streakMark(id) : ''}
+      <span class="card-level">Lv ${s.level}</span>
+    </span>
+    <span class="card-body lean"><span class="bar"><span class="bar-fill" data-bar="${id}" style="width:${(s.into / s.needed) * 100}%"></span></span></span>`;
 }
 
 // ----- screens -----
@@ -129,12 +138,12 @@ function groupCardInner(id, stats) {
         <span class="skill-row-lv">Lv ${s.level}</span>
       </span>
       <span class="bar skill-bar"><span class="bar-fill" data-bar="${k}" style="width:${(s.into / s.needed) * 100}%"></span></span>
-      <span class="card-stats"><span>${fmt(s.into)} / ${fmt(s.needed)} XP</span>${hoursText(k)}<span>${recentLabel}: ${s.recent}</span></span>
+      ${CONFIG.HOME_LEAN ? '' : `<span class="card-stats"><span>${fmt(s.into)} / ${fmt(s.needed)} XP</span>${hoursText(k)}<span>${recentLabel}: ${s.recent}</span></span>`}
     </span>`;
   }).join('');
   return `<span class="card-band">
       <span class="card-name">${esc(group.name)}</span>
-      <span class="card-level num">${recentLabel}: ${recent}</span>
+      ${CONFIG.HOME_LEAN ? '' : `<span class="card-level num">${recentLabel}: ${recent}</span>`}
     </span>
     <span class="card-body skill-rows">${rows}</span>`;
 }
@@ -176,9 +185,9 @@ function questOverview() {
       <span class="pick-main">
         <span class="quest-row-head">
           <span class="pick-label">${esc(q.title)}</span>
-          <span class="quest-count num${clear ? ' clear' : ''}">${clear && p.done === p.target ? 'CLEAR' : `${p.done}/${p.target}`}</span>
+          ${p.stages ? '' : `<span class="quest-count num${clear ? ' clear' : ''}">${clear && p.done === p.target ? 'CLEAR' : `${p.done}/${p.target}`}</span>`}
         </span>
-        <span class="pick-sub">${escDigits(p.stage ? `Now: ${p.stage.label}` : q.goal)}${q.type === 'streak' && p.streak ? ` · <span class="digits">${p.streak}</span> day streak` : ''}</span>
+        ${p.stages ? '' : `<span class="pick-sub">${escDigits(q.goal)}${q.type === 'streak' && p.streak ? ` · <span class="digits">${p.streak}</span> day streak` : ''}</span>`}
         ${p.stages ? `<span class="part-chips">${p.stages.flatMap(s => s.parts).map(part => `<span class="part-chip ${part.state}">${esc(part.label)}</span>`).join('')}</span>`
     : `<span class="pips" aria-hidden="true">${pips(p)}</span>`}
       </span>
@@ -224,11 +233,12 @@ function questPanel(q) {
     // A streak with carried days shows its own panel; the quest then shows only what was logged in the app.
     body = streakBody(p.info, CONFIG.STREAKS[q.streak].carry ? 'Logged in a row' : 'Streak');
   } else if (q.type === 'parts') {
-    body = p.stages.map(s => `<div class="song-stage${s.open ? '' : ' locked'}">
-      ${s.parts.length > 1 ? `<p class="song-stage-name">${esc(s.label)}</p>` : ''}
-      <div class="song-parts">${s.parts.map(part => `<button class="song-part ${part.state}" data-act="part" data-quest="${esc(q.id)}" data-part="${esc(part.id)}"${
-    part.state === 'open' ? '' : ' disabled'}><span>${esc(part.label)}</span><span>${{ done: 'DONE', locked: 'LOCKED' }[part.state] || `+${part.xp}`}</span></button>`).join('')}</div>
-    </div>`).join('');
+    // Parts recorded side by side get a grid; the single steps after them share one row.
+    const button = part => `<button class="song-part ${part.state}" data-act="part" data-quest="${esc(q.id)}" data-part="${esc(part.id)}"${
+      part.state === 'open' ? '' : ' disabled'} aria-label="${esc(part.label)}, ${part.state}"><span>${esc(part.label)}</span>${part.state === 'open' ? `<span>+${part.xp}</span>` : ''}</button>`;
+    const grid = (parts, cls) => (parts.length ? `<div class="song-parts ${cls}">${parts.map(button).join('')}</div>` : '');
+    body = p.stages.filter(s => s.parts.length > 1).map(s => grid(s.parts, '')).join('')
+      + grid(p.stages.filter(s => s.parts.length === 1).flatMap(s => s.parts), 'steps');
   } else {
     const cells = Array.from({ length: p.target }, (_, i) => (
       `<span class="day${i < p.done ? ' done' : ''}">${i + 1}</span>`)).join('');
@@ -238,9 +248,9 @@ function questPanel(q) {
   const reward = q.rewardLine || 'Quest clear!';
   return `<section class="box quest" data-region="${questColor(q)}">
     <h2 class="title">QUEST: ${esc(q.title)}</h2>
-    <p class="dim">${escDigits(q.goal)}</p>
+    ${p.stages ? '' : `<p class="dim">${escDigits(q.goal)}</p>`}
     ${body}
-    <p class="reward-line${done ? '' : ' pending'}">${escDigits(reward)}</p>
+    ${p.stages && !done ? '' : `<p class="reward-line${done ? '' : ' pending'}">${escDigits(reward)}</p>`}
   </section>`;
 }
 
@@ -270,17 +280,19 @@ function sanityPanel() {
   const def = CONFIG.SANITY;
   if (!def) return '';
   const s = sanityInfo(data.log, CONFIG, Date.now());
-  const hours = e => (def.choices.find(c => c.hours === e.hours) || { label: e.hours }).label;
-  const mood = !s ? '' : s.value <= def.danger ? 'danger' : s.value <= def.low ? 'low' : 'good';
-  const body = s ? `<div class="hp ${mood}"><div class="hp-in"><div class="hp-fill" style="width:${s.value}%"></div></div></div>
-      <div class="sanity-foot"><span class="num">${Number.isFinite(s.base.sanity) ? 'Set by feel' : `Slept ${esc(hours(s.base))} h`}</span>
-        <button class="action" data-act="sanityChange">EDIT</button></div>`
-    : `<p class="dim">Hours slept?</p><div class="sleep-row">${def.choices.map(c =>
-        `<button class="sleep-btn" data-act="sleep" data-hours="${c.hours}" aria-label="${esc(c.label)} hours">${esc(c.label)}</button>`).join('')}</div>
-      <button class="action" data-act="sanityFeel">${ARROW}SET BY FEEL</button>`;
+  if (!s) {
+    return `<section class="box sanity ask" data-region="sanity">
+      <h2 class="title">HOURS SLEPT?</h2>
+      <div class="sleep-row">${def.choices.map(c =>
+    `<button class="sleep-btn" data-act="sleep" data-hours="${c.hours}" aria-label="${esc(c.label)} hours">${esc(c.label)}</button>`).join('')}</div>
+      <button class="sanity-link" data-act="sanityFeel">SET BY FEEL</button>
+    </section>`;
+  }
+  const mood = s.value <= def.danger ? 'danger' : s.value <= def.low ? 'low' : 'good';
   return `<section class="box sanity" data-region="sanity">
-    <div class="sanity-head"><h2 class="title">SANITY</h2><span class="title">${s ? `${s.value}/100` : '?'}</span></div>
-    ${body}
+    <h2 class="title">SANITY</h2>
+    <div class="hp ${mood}" role="img" aria-label="${s.value} of 100"><div class="hp-in"><div class="hp-fill" style="width:${s.value}%"></div></div></div>
+    <button class="sanity-link" data-act="sanityChange">EDIT</button>
   </section>`;
 }
 
@@ -297,7 +309,7 @@ const warmedToday = () => {
 function homeView(_route, stats) {
   const cards = CONFIG.HOME.map(id => `
     <button class="box pick card" data-region="${id}" data-act="go" data-to="${id}" aria-label="Open ${esc((CONFIG.GROUPS[id] || CONFIG.REGIONS[id]).name)}">
-      ${CONFIG.GROUPS[id] ? groupCardInner(id, stats) : regionCardInner(id, stats)}
+      ${CONFIG.GROUPS[id] ? groupCardInner(id, stats) : CONFIG.HOME_LEAN ? leanCardInner(id, stats) : regionCardInner(id, stats)}
     </button>`).join('');
   return `
     <section class="box hero">${spriteSvg()}<div class="hero-info"><h1 class="hero-name">${esc(CONFIG.CHARACTER)}</h1>
@@ -374,8 +386,8 @@ function groupView(id, stats) {
   return `
     ${backButton()}
     <section class="box group-head" data-region="${id}"><h1 class="title">${esc(group.name)}</h1></section>
+    ${questFor(id).map(questPanel).join('')}
     ${dayPicker()}
-    ${streakPanel(id)}
     ${comboPicks(id)}
     ${skills}
     ${locked.length ? `<section class="box fogged locked-line">
@@ -384,7 +396,7 @@ function groupView(id, stats) {
     ${unlockable.map(k => `<section class="box menu fogged">${pick({
       key: `unlock-${k}`, attrs: `data-act="unlock" data-id="${esc(k)}"`, label: `UNLOCK ${CONFIG.REGIONS[k].name}`,
       sub: 'Opens for good', right: '<span class="fog-tag">LOCKED</span>' })}</section>`).join('')}
-    ${questFor(id).map(questPanel).join('')}`;
+    ${streakPanel(id)}`;
 }
 
 function regionView(id, stats) {
@@ -399,7 +411,7 @@ function regionView(id, stats) {
   return `
     ${backButton()}
     ${region.cardStreak ? streakPanel(id, true) : ''}
-    <section class="box card card-static${region.cardStreak ? ' no-line' : ''}" data-region="${id}">${regionCardInner(id, stats)}</section>
+    <section class="box card card-static" data-region="${id}">${regionCardInner(id, stats)}</section>
     ${CONFIG.SANITY && CONFIG.SANITY.region === id ? sanityPanel() : ''}
     ${loggable ? dayPicker() : ''}
     ${sets}
@@ -657,9 +669,10 @@ function logEntry(regionId, actionId, extra = {}) {
   const after = render()[regionId];
   const earned = scoreLog(data.log, CONFIG).get(entry.id);
   const cleared = finishedQuests().filter(q => !clearedBefore.has(q.id));
+  const daysBack = gameDay(Date.now(), CONFIG) - gameDay(entry.ts, CONFIG);
   const what = action.part ? entryDetail(entry) : entryLabel(entry);
   const sanity = action.status && sanityInfo(data.log, CONFIG, Date.now());
-  toast(sanity ? `SANITY ${sanity.value}/100` : `+${earned} XP: ${what}${backdate && !extra.ts ? ` (${dayLabel(backdate)})` : ''}${cleared.map(q => ` · QUEST CLEAR: ${q.title}${q.rewardXp ? ` +${q.rewardXp} XP` : ''}`).join('')}`, entry.id);
+  toast(sanity ? `SANITY ${sanity.value}/100` : `+${earned} XP: ${what}${daysBack > 0 ? ` (${dayLabel(daysBack)})` : ''}${cleared.map(q => ` · QUEST CLEAR: ${q.title}${q.rewardXp ? ` +${q.rewardXp} XP` : ''}`).join('')}`, entry.id);
   if (after.level > before.level) showLevelUp(regionId, after.level);
   else animateBar(regionId, (before.into / before.needed) * 100);
 }
@@ -913,8 +926,7 @@ const durationHandlers = (add, reset) => ({ ...Object.fromEntries(DURATIONS.map(
 // Blank = it finished just now.
 const pad2 = n => String(n).padStart(2, '0');
 const timeOptions = count => `<option value="">--</option>${Array.from({ length: count }, (_, n) => `<option value="${n}">${pad2(n)}</option>`).join('')}`;
-const timeFields = () => `<p class="dim when-hint">Started earlier? Pick the start time. Leave it blank if you just finished.</p>
-  <div class="when-row"><span class="when-label">Start</span>
+const timeFields = () => `<div class="when-row"><span class="when-label">Started at<span class="dim when-hint">Blank = just now</span></span>
     <select id="t-sh" aria-label="Start hour">${timeOptions(24)}</select>
     <span class="when-colon">:</span>
     <select id="t-sm" aria-label="Start minute">${timeOptions(60)}</select>
@@ -927,9 +939,11 @@ function readStart(minutes) {
   const m = $('#t-sm').value;
   if (h === '' && m === '') return null;
   if (h === '') return { error: 'Pick the start hour too.' };
-  const now = new Date();
-  const start = new Date(now.getFullYear(), now.getMonth(), now.getDate(), Number(h), Number(m || 0));
-  if (start.getTime() > now.getTime() + 60000) start.setDate(start.getDate() - 1); // not in the future, so yesterday
+  // The start falls on the game day picked in "Log for": hours before the rollover are the night after it.
+  const now = Date.now();
+  const day = new Date(now - CONFIG.DAY_ROLLOVER_HOUR * 3600000);
+  const start = new Date(day.getFullYear(), day.getMonth(), day.getDate() - backdate + (Number(h) < CONFIG.DAY_ROLLOVER_HOUR ? 1 : 0), Number(h), Number(m || 0));
+  if (start.getTime() > now + 60000) start.setDate(start.getDate() - 1); // not in the future, so a day earlier
   return { ts: Math.min(start.getTime() + (minutes || 0) * 60000, Date.now()) };
 }
 
@@ -1025,7 +1039,9 @@ function openChoiceDialog(regionId, action) {
   const handlers = { cancel: closeDialog };
   const buttons = action.choices.map(m => {
     handlers[`m${m}`] = () => {
-      const extra = noteValue();
+      const range = readStart(m);
+      if (range && range.error) { $('#dialog-error').textContent = range.error; return; }
+      const extra = { ...noteValue(), ...range };
       closeDialog();
       logEntry(regionId, action.id, { minutes: m, ...extra });
     };
@@ -1033,10 +1049,33 @@ function openChoiceDialog(regionId, action) {
   }).join('');
   openDialog(`
     <h2 class="title">${esc(action.label)}</h2>
-    <p class="dim">Pick how long you sat. No timer needed.</p>
-    <div class="stack">${buttons}</div>
+    ${timeFields()}
     ${noteField('')}
+    <p class="error" id="dialog-error"></p>
+    <div class="stack">${buttons}</div>
     <div class="stack">${CANCEL}</div>`, handlers);
+}
+
+// A flat session that may have started earlier (banya, yoga).
+function openWhenDialog(regionId, action) {
+  openDialog(`
+    <h2 class="title">${esc(action.label)}</h2>
+    ${timeFields()}
+    ${noteField('')}
+    <p class="error" id="dialog-error"></p>
+    <div class="stack">
+      <button type="submit" class="action choice" data-dialog="submit">${ARROW}<span>LOG</span><span class="choice-xp">+${action.xp} XP</span></button>
+      ${CANCEL}
+    </div>`, {
+    submit() {
+      const range = readStart(0);
+      if (range && range.error) { $('#dialog-error').textContent = range.error; return; }
+      const extra = { ...noteValue(), ...range };
+      closeDialog();
+      logEntry(regionId, action.id, extra);
+    },
+    cancel: closeDialog,
+  });
 }
 
 function openTimedDialog(regionId, action) {
@@ -1542,6 +1581,8 @@ const actions = {
       openIdeaDialog(regionId, action);
     } else if (action.feature) {
       openFeatureDialog(regionId, action);
+    } else if (action.when) {
+      openWhenDialog(regionId, action);
     } else if (action.choices) {
       openChoiceDialog(regionId, action);
     } else if (action.stepper) {
