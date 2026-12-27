@@ -786,12 +786,13 @@ test('cards: count the last 7 game days, today included', () => {
   eq(regionStats([run(0), run(1), run(7)], { ...CONFIG, CARD_DAYS: undefined }, at(7)).guitar.recent, 1);
 });
 
-test('past calendar hours: 50 XP an hour, rehearsals 100, no warm-up boost and no double studio hours', () => {
+test('past calendar hours: 50 XP an hour, rehearsals 100, no warm-up boost, streak day or double studio hours', () => {
   const past = (region, action) => entry(region, action, at(0), { minutes: 120 });
   eq(['guitar', 'vocals', 'production'].map(r => totalXp([past(r, 'past')])), [100, 100, 100]);
   eq(totalXp([entry('vocals', 'warmup', at(0)), past('vocals', 'past_band')]), 225);
   eq(totalXp([past('guitar', 'past_band')]), 200);
   eq(regionHours([past('production', 'past')], CONFIG, 'production'), 351);
+  eq(streakInfo([past('guitar', 'past'), past('vocals', 'past_band')], CONFIG, 'mastery', at(0)).run, 0);
 });
 
 test('sanity: hours slept set it for one game day', () => {

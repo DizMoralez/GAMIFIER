@@ -174,7 +174,7 @@ export const CONFIG = {
   // icon: a key of js/icons.js. title: the panel's heading, "<name> STREAK" when not set.
   STREAKS: {
     mastery: {
-      name: 'MUSIC', regions: ['guitar', 'bass', 'vocals', 'production'], skip: ['warmup', 'part'],
+      name: 'MUSIC', regions: ['guitar', 'bass', 'vocals', 'production'], skip: ['warmup', 'part', 'past', 'past_band'],
       status: { name: 'IN THE POCKET', icon: 'note', at: 7 },
     },
     spirit: {
