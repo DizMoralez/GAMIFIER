@@ -53,7 +53,7 @@ The repo root is YANCHI's PWA and runs with no build step. Mariam's game (MARIAM
 
 ## Version
 
-Current: 1.15. `VERSION` in `js/config.js` shows at the bottom of Settings; `CACHE` in `sw.js` carries it too.
+Current: 1.16. `VERSION` in `js/config.js` shows at the bottom of Settings; `CACHE` in `sw.js` carries it too.
 
 ## Updating
 

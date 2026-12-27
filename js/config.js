@@ -5,13 +5,17 @@
 // Old guitar and bass entries logged as "Complete a song" (no name) keep scoring 150.
 import { BAND_ACTION, bandCombo } from '../shared/band.js';
 
+// Hours taken from the calendar, from before the app. Never logged by hand.
+const PAST = { id: 'past', label: 'Past hours (calendar)', hidden: true, perHour: 50, minutes: true };
+const PAST_BAND = { id: 'past_band', label: 'Past rehearsal (calendar)', hidden: true, perHour: 100, minutes: true };
+
 const SONG = {
   id: 'song', label: 'Master a song', sub: 'Once per song', xp: 150, technique: true, noun: 'song',
   info: 'Mastered = you played it back-to-back 3 times with little to no mistakes.',
 };
 
 export const CONFIG = {
-  VERSION: '1.15',
+  VERSION: '1.16',
   CHARACTER: 'YANCHI',
   // Player identity: app name (footer, backup file name, page title), home screen description,
   // and the prefix of every key this app keeps on the device (each player has their own).
@@ -37,6 +41,8 @@ export const CONFIG = {
 
   // The cards count the entries of this many days, today included. 1 shows "Today".
   CARD_DAYS: 7,
+  // The home screen cards show only names, levels and bars. The numbers are one tap in.
+  HOME_LEAN: true,
 
   // Home screen nudge when unsaved entries have gone this long without a backup.
   BACKUP_NUDGE_DAYS: 7,
@@ -69,9 +75,9 @@ export const CONFIG = {
         { id: 'guided', set: 'meditation', label: 'Guided sesh', sub: 'Balance app, 5 XP a minute', perHour: 300, choices: [5, 10, 15, 20, 30], xp: 50 },
         // 10 XP a minute: 5 / 10 / 15 / 20 / 30 min = 50 / 100 / 150 / 200 / 300.
         { id: 'unguided', set: 'meditation', label: 'Unguided sesh', sub: '10 XP a minute', perHour: 600, choices: [5, 10, 15, 20, 30], xp: 100 },
-        // Flat per session, however long it was.
-        { id: 'banya', label: 'Banya', sub: 'Per session, any length', xp: 100 },
-        { id: 'yoga', label: 'Yoga', sub: 'Per session, any length', xp: 150 },
+        // Flat per session, however long it was. when: a dialog that can set an earlier start time.
+        { id: 'banya', label: 'Banya', sub: 'Per session, any length', xp: 100, when: true },
+        { id: 'yoga', label: 'Yoga', sub: 'Per session, any length', xp: 150, when: true },
         // status: sets SANITY (see below), pays no XP and is not counted on the card.
         { id: 'sleep', label: 'Sleep', xp: 0, hidden: true, status: true },
         { id: 'feel', label: 'Sanity check', xp: 0, hidden: true, status: true },
@@ -88,6 +94,8 @@ export const CONFIG = {
         // perHour: XP is prorated by the minutes logged (manual or from the timer).
         { id: 'practice', label: 'Practice guitar', sub: '60 XP an hour', perHour: 60, minutes: true },
         BAND_ACTION,
+        PAST,
+        PAST_BAND,
         { id: 'riff', label: 'Learn new riff', xp: 75 },
         SONG,
       ],
@@ -104,6 +112,7 @@ export const CONFIG = {
           tags: ['REC', 'MIX', 'EDIT', 'CREATE'] },
         // part: a finished part of a song, ticked on its quest (type 'parts'), which also sets the XP.
         { id: 'part', label: 'Song part finished', hidden: true, part: true },
+        PAST,
       ],
     },
     // Not in GROUPS, so it shows nowhere. It stays here so its old entries keep their name and their streak days.
@@ -133,6 +142,8 @@ export const CONFIG = {
         SONG,
         // hidden: not in the skill's list; logged only through a combo (see COMBOS).
         BAND_ACTION,
+        PAST,
+        PAST_BAND,
       ],
     },
     // Unbuilt ideas stay out of this file and out of the UI.
