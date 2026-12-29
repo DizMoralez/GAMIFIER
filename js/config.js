@@ -49,6 +49,8 @@ export const CONFIG = {
   // 'winter': the GBA-style look in css/winter.css, with the mountain scene and the home screen laid out for it.
   // The switch is class="winter" on <html> in index.html; tools/build.py takes it out for a player without this line.
   THEME: 'winter',
+  // The home screen's sky: the time of day and live weather over this place (js/weather.js). Leave out for none.
+  WEATHER: { place: 'Almaty', lat: 43.24, lon: 76.95 },
   // The big MEDITATE button on the home screen (winter only). actions: what it offers. minutes: timer lengths.
   QUICK_SIT: { region: 'spirit', label: 'MEDITATE', actions: ['guided', 'unguided'], minutes: [5, 10, 15, 20, 30] },
 

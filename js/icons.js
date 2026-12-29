@@ -1,5 +1,37 @@
 // Tiny pixel icons for statuses and the shield. Rows of palette letters, drawn as SVG rects.
 const ICONS = {
+  'wx-clear': {
+    pal: { y: '#ffd23e', h: '#fff3a6', o: '#e89a26' },
+    rows: ['.....oo.....', '.o...oo...o.', '..o......o..', '....oooo....', '...ohhyyo...', 'oo.ohyyyo.oo', 'oo.oyyyyo.oo', '...oyyyyo...', '....oooo....', '..o......o..', '.o...oo...o.', '.....oo.....'],
+  },
+  'wx-moon': {
+    pal: { m: '#fff3c4', s: '#d9c98c' },
+    rows: ['....mmmm....', '..mmmm......', '.mmmm.......', '.mmm........', 'mmmm........', 'mmmm........', 'mmmmm.......', 'mmmmmm.....m', '.mmmmmmmmmm.', '.smmmmmmmms.', '..ssmmmmss..', '....ssss....'],
+  },
+  'wx-cloudy': {
+    pal: { w: '#ffffff', b: '#8fb0d6', y: '#ffd23e' },
+    rows: ['.......yy...', '....bbbyyy..', '...bwwwbyyy.', '..bwwwwwbbb.', '.bwwwwwwwwwb', 'bwwwwwwwwwwb', 'bwwwwwwwwwwb', '.bbbbbbbbbb.'],
+  },
+  'wx-overcast': {
+    pal: { w: '#cfd9e8', b: '#6f87ab' },
+    rows: ['....bbbb....', '...bwwwwbb..', '..bwwwwwwwb.', '.bwwwwwwwwwb', 'bwwwwwwwwwwb', 'bwwwwwwwwwwb', '.bbbbbbbbbb.'],
+  },
+  'wx-fog': {
+    pal: { b: '#8fa8c9' },
+    rows: ['..bbbbbbb...', '............', 'bbbbbbbbbb..', '............', '..bbbbbbbbbb', '............', 'bbbbbbbb....', '............', '...bbbbbbb..'],
+  },
+  'wx-rain': {
+    pal: { w: '#cfd9e8', b: '#6f87ab', r: '#2f8fe0' },
+    rows: ['...bbbb.....', '..bwwwwbbb..', '.bwwwwwwwwb.', 'bwwwwwwwwwwb', '.bbbbbbbbbb.', '..r...r...r.', '.r...r...r..', '............', '...r...r....', '..r...r.....'],
+  },
+  'wx-snow': {
+    pal: { s: '#4a90d9', w: '#a8d4ff' },
+    rows: ['.....s.....', '..s..s..s..', '...s.s.s...', '.s..sws..s.', '..s.sws.s..', 'ssswwwwwsss', '..s.sws.s..', '.s..sws..s.', '...s.s.s...', '..s..s..s..', '.....s.....'],
+  },
+  'wx-storm': {
+    pal: { w: '#aab6cc', b: '#5a6d90', y: '#ffd23e' },
+    rows: ['...bbbb.....', '..bwwwwbbb..', '.bwwwwwwwwb.', 'bwwwwwwwwwwb', '.bbbbbbbbbb.', '.....yyy....', '....yyy.....', '...yyyyy....', '.....yy.....', '....yy......', '....y.......'],
+  },
   coin: {
     pal: { k: '#3b2416', y: '#f4c430', h: '#fff2a8' },
     rows: ['....kkkk....', '..kkyyyykk..', '.kyyyhhyyyk.', '.kyhhkkyyyk.', 'kyyhkyykyyyk', 'kyyhkyyyyyyk', 'kyyhkyyyyyyk', 'kyyhkyykyyyk', '.kyyykkyyyk.', '.kyyyyyyyyk.', '..kkyyyykk..', '....kkkk....'],

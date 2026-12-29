@@ -7,6 +7,7 @@ import { createStore, parseBackup, toBackupJson } from './storage.js';
 import { spriteSvg } from './sprite.js';
 import { iconSvg } from './icons.js';
 import { readSyncConfig, sheetDb } from './sync.js';
+import { fetchWeather, skyPhase, weatherHeavy, weatherKind, weatherLine } from './weather.js';
 
 // Every key this app keeps on the device starts with the player's prefix, so two players' apps never collide.
 const KEY = name => `${CONFIG.STORAGE_PREFIX}.${name}`;
@@ -318,7 +319,7 @@ function quickPanel() {
   const picked = def.actions.includes(quick.action) ? quick.action : null;
   const kinds = !quick.open ? '' : `<div class="quick-row">${def.actions.map((id, i) => {
     const a = findAction(CONFIG, def.region, id);
-    return `<button class="pt quick-kind ${i ? 'green' : 'blue'}" data-act="quickKind" data-id="${id}"${picked ? ` aria-pressed="${picked === id}"` : ''}>
+    return `<button class="pt quick-kind ${i ? 'purple' : 'blue'}" data-act="quickKind" data-id="${id}"${picked ? ` aria-pressed="${picked === id}"` : ''}>
       ${esc(a.label.replace(/ sesh$/i, '').toUpperCase())}<small>+${a.perHour / 60} XP/MIN</small></button>`;
   }).join('')}</div>`;
   const times = !quick.open || !picked ? '' : `<span class="quick-label">START A TIMER (MIN)</span>
@@ -326,7 +327,7 @@ function quickPanel() {
       <button class="pt quick-time orange" data-act="quickStart" data-minutes="0">OPEN</button></div>
     <button class="pt quick-log" data-act="log" data-region-id="${def.region}" data-action="${picked}">LOG A SIT WITHOUT A TIMER</button>`;
   return `<div class="quick" data-region="${def.region}">
-    <button class="pt red quick-main snow" data-act="quickToggle" aria-expanded="${quick.open}">${iconSvg('meditate', false, 3)}${esc(def.label)}</button>
+    <button class="pt green quick-main snow" data-act="quickToggle" aria-expanded="${quick.open}">${iconSvg('meditate', false, 3)}${esc(def.label)}</button>
     ${kinds}${times}
   </div>`;
 }
@@ -357,7 +358,7 @@ function winterHomeView(stats) {
       ${groupCardInner(id, stats).replace('<span class="card-name">', `${iconSvg('sword')}<span class="card-name">`)}
     </button>`).join('');
   return `
-    <section class="scene">${spriteSvg()}<div class="box nametag snow"><h1 class="hero-name">${esc(CONFIG.CHARACTER)}</h1>
+    <section class="scene">${spriteSvg()}<div id="wx">${weatherSign()}</div><div class="box nametag snow"><h1 class="hero-name">${esc(CONFIG.CHARACTER)}</h1>
       ${heroTitle() ? `<p class="hero-rank">${esc(heroTitle().toUpperCase())}</p>` : ''}
       <div class="chips">${statusChips()}${warmedToday() ? '<span class="tag">WARMED +20%</span>' : ''}<span class="tag">TODAY +${fmt(todayXp())}</span></div></div></section>
     ${backupNudge()}
@@ -662,6 +663,8 @@ function render() {
   // The winter home screen shows a running sit inside the big button's place, not on top of the scene.
   const inPlace = WINTER && route === 'home' && timer && CONFIG.QUICK_SIT?.actions.includes(timer.action) && timer.region === CONFIG.QUICK_SIT.region;
   $('#view').innerHTML = (inPlace ? '' : timerBar()) + view(route, stats);
+  const front = $('#fall-front');   // a few flakes in front of the character, on the home scene only
+  if (front) front.hidden = route !== 'home';
   if (cursor) document.querySelector(`[data-key="${CSS.escape(cursor)}"]`)?.classList.add('is-cursor');
   return stats;
 }
@@ -678,13 +681,13 @@ function animateBar(regionId, fromPct) {
 }
 
 let toastTimer;
-function toast(message, undoId = null) {
+function toast(message, undoId = null, ms = undoId ? 5000 : 2200) {
   const el = $('#toast');
   el.innerHTML = `<span>${esc(message)}</span>${
     undoId ? `<button class="toast-undo" data-act="undo" data-id="${esc(undoId)}">UNDO</button>` : ''}`;
   el.classList.add('show');
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => el.classList.remove('show'), undoId ? 5000 : 2200);
+  toastTimer = setTimeout(() => el.classList.remove('show'), ms);
 }
 
 let levelTimer;
@@ -1365,6 +1368,67 @@ function logGroup(entries, label, ts) {
   else regions.forEach(r => animateBar(r, (before[r].into / before[r].needed) * 100));
 }
 
+// ----- the sky: time of day and weather (CONFIG.WEATHER) -----
+
+const WEATHER_KEY = KEY('weather');
+const WEATHER_FRESH = 10 * 60000;        // ask again after this long
+const WEATHER_USABLE = 2 * 3600000;      // offline, the last answer still shows this long
+let weather = null;
+let weatherBusy = false;
+let toldAt = 0;                          // when the app last said the weather, so a quick switch away doesn't repeat it
+try { weather = JSON.parse(localStorage.getItem(WEATHER_KEY)); } catch (err) { /* none kept */ }
+const weatherNow = () => (weather && Date.now() - weather.at < WEATHER_USABLE ? weather : null);
+const phaseNow = () => skyPhase(Date.now(), CONFIG.WEATHER);
+
+function weatherSign() {
+  const w = CONFIG.WEATHER && weatherNow();
+  if (!w) return '';
+  const kind = weatherKind(w.code);
+  const icon = kind === 'clear' && phaseNow() === 'night' ? 'moon' : kind;
+  return `<div class="box wx-sign snow"><span class="wx-now">${iconSvg(`wx-${icon}`)}${w.temp}°</span><span>${kind.toUpperCase()}</span></div>`;
+}
+
+function showSky() {
+  const root = document.documentElement;
+  const w = weatherNow();
+  root.dataset.sky = phaseNow();
+  if (w) root.dataset.wx = weatherKind(w.code); else delete root.dataset.wx;
+  root.toggleAttribute('data-heavy', !!w && weatherHeavy(w.code));
+  const color = getComputedStyle(root).getPropertyValue('--sky').trim();
+  for (const meta of document.querySelectorAll('meta[name="theme-color"]')) meta.content = color;
+  const sign = $('#wx');
+  if (sign && sign.innerHTML !== weatherSign()) sign.innerHTML = weatherSign();
+}
+
+// tell: the app was just opened, so it also says the weather.
+async function updateSky(tell = false) {
+  if (!WINTER || !CONFIG.WEATHER || document.hidden) return;
+  showSky();
+  if (!weatherBusy && !(weather && Date.now() - weather.at < WEATHER_FRESH)) {
+    weatherBusy = true;
+    try {
+      weather = await fetchWeather(CONFIG.WEATHER);
+      try { localStorage.setItem(WEATHER_KEY, JSON.stringify(weather)); } catch (err) { /* memory only */ }
+    } catch (err) { /* offline: the last answer stays while it is usable */ }
+    weatherBusy = false;
+    showSky();
+  }
+  const w = weatherNow();
+  if (!tell || !w || Date.now() - toldAt < WEATHER_FRESH || $('#modal').open || $('#toast').classList.contains('show')) return;
+  toldAt = Date.now();
+  toast(weatherLine(CONFIG.WEATHER.place, w, phaseNow()), null, 4500);
+}
+
+if (WINTER && CONFIG.WEATHER) {
+  const flakes = ['far', 'mid', 'near'].map(depth => `<i class="flakes ${depth}"><b></b></i>`).join('');
+  document.body.insertAdjacentHTML('afterbegin', `<div id="sky" aria-hidden="true"><i class="veil"></i><i class="flash"></i><i class="orb">${
+    iconSvg('wx-clear').replace('class="', 'class="sun ')}${iconSvg('wx-moon').replace('class="', 'class="moon ')}</i>
+    <i class="clouds high"></i><i class="clouds low"></i><i class="bank"></i><i class="bank two"></i></div>
+    <div id="fall" aria-hidden="true">${flakes}<i class="drops"></i></div>
+    <div id="fall-front" aria-hidden="true" hidden><i class="flakes near"><b></b></i><i class="drops"></i></div>`);
+  setInterval(updateSky, 60000);
+}
+
 // ----- cloud sync -----
 
 // When the page runs as a Claude artifact it has a shared database, and anywhere else
@@ -1880,17 +1944,43 @@ const actions = {
   },
 };
 
+// Winter buttons go down before they act: a tap is over too fast to see, and the action often redraws the screen.
+const PRESS_MS = 110;
+let pressing = false;
+function press(el, run, now = false) {
+  if (!WINTER) { run(); return; }
+  if (now) {   // + and -, chips and tags: tapped in quick succession, and they stay on screen
+    run();
+    el.classList.add('pressed');
+    setTimeout(() => el.classList.remove('pressed'), PRESS_MS);
+    return;
+  }
+  if (pressing) return;
+  pressing = true;
+  el.classList.add('pressed');
+  setTimeout(() => {
+    pressing = false;
+    el.classList.remove('pressed');
+    run();
+  }, PRESS_MS);
+}
+
 document.addEventListener('click', event => {
   const dialogButtonEl = event.target.closest('[data-dialog]');
   if (dialogButtonEl) {
     event.preventDefault();
-    dialogActions[dialogButtonEl.dataset.dialog]?.();
+    const name = dialogButtonEl.dataset.dialog;
+    const run = dialogActions[name];
+    if (run) press(dialogButtonEl, () => { if (dialogActions[name] === run) run(); }, dialogButtonEl.matches('.step, .dur-chip, .tag-btn'));
     return;
   }
   const el = event.target.closest('[data-act]');
   if (!el) return;
   if (el.dataset.key) cursor = el.dataset.key;
-  actions[el.dataset.act](el);
+  const { act } = el.dataset;
+  // Sound, the share sheet and the file picker only open straight from a tap.
+  if (act === 'quickStart' && Number(el.dataset.minutes)) openAudio();
+  press(el, () => actions[act](el), act === 'export' || act === 'import');
 });
 
 // Enter in a text field acts like the dialog's main button.
@@ -1922,14 +2012,16 @@ document.addEventListener('visibilitychange', () => {
   if (!$('#modal').open) render();
   tickTimer();
   keepAwake();
+  updateSky(true);
   resync();
 });
-window.addEventListener('online', () => resync());
+window.addEventListener('online', () => { resync(); updateSky(); });
 // Makes :active styles work on iOS.
 document.addEventListener('touchstart', () => {}, { passive: true });
 
 render();
 tickTimer();
+updateSky(true);
 startSync();
 
 if ('serviceWorker' in navigator) {

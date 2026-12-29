@@ -8,51 +8,47 @@
 }
 
 .winter {
-  --bg: #e8f1fc;
   --bg-deep: rgba(0, 0, 0, .28);
-  --sky: #4f9fe0;
-  --scene: url('../img/winter-day.png');
-  --box: #fff6dc;
-  --box-line: #c79a55;
-  --trim: #e2a93b;
-  --trim-2: #a86d1c;
-  --inner: #f6e8c0;
-  --ink: #3b2416;
-  --own-ink: #3b2416;
-  --ink-soft: #7a5b3c;
-  --own-ink-soft: #7a5b3c;
-  --track: #4a3626;
-  --line: #3b2416;
-  --shadow: #3b2416;
-  --rule: #ead9ae;
-  --rule-soft: #e4d2a4;
-  --press: #f3e4bb;
-  --press-mid: #efdcab;
-  --press-hard: #e8d29b;
-  --empty: #f1e2b8;
-  --fog: #e6dabc;
-  --fog-2: #ded0ab;
-  --fog-ink: #8d744c;
-  --rest: #e4d5ab;
-  --rest-2: #f4e8c6;
-  --field: #fffdf4;
-  --hp-empty: #d9cbb0;
+  --box: #f6faff;
+  --box-line: #9dbbe0;
+  --trim: #a9cdf2;
+  --trim-2: #5b8fc9;
+  --inner: #e3eefb;
+  --ink: #1c2f52;
+  --own-ink: #1c2f52;
+  --ink-soft: #536b93;
+  --own-ink-soft: #536b93;
+  --track: #2b3d63;
+  --line: #223a63;
+  --shadow: #223a63;
+  --rule: #d3e1f3;
+  --rule-soft: #cbdbf0;
+  --press: #dfebfa;
+  --press-mid: #d2e2f6;
+  --press-hard: #c3d7f0;
+  --empty: #dbe7f6;
+  --fog: #dde6f1;
+  --fog-2: #d0dbe9;
+  --fog-ink: #6d7f9d;
+  --rest: #cddcf0;
+  --rest-2: #e6eff9;
+  --field: #ffffff;
+  --hp-empty: #c6d5e8;
+  --past: #dcebff;
+  --current: #e4e4fb;
   --cap: #fff;
   --cap-shade: #c3d9f5;
   --title: 'Silkscreen', 'Press Start 2P', ui-monospace, Menlo, monospace;
   /* buttons */
-  --face: #fdfaf0;
-  --side: #dcd3bd;
+  --face: #ffffff;
+  --side: #c9dcf2;
   --top: #fff;
   --txt: var(--own-ink);
-  --edge: #26242c;
+  --edge: #1f2c4a;
 }
 @media (prefers-color-scheme: dark) {
   .winter.auto-dark {
-    --bg: #131b3b;
     --bg-deep: rgba(0, 0, 0, .45);
-    --sky: #070b22;
-    --scene: url('../img/winter-night.png');
     --box: #1f2250;
     --box-line: #8a6a2c;
     --trim: #d9a441;
@@ -89,27 +85,83 @@
   }
 }
 
-/* ----- the mountains and the snow ----- */
+/* ----- the mountains and the weather -----
+   data-sky (day, dusk, night) and data-wx (clear, cloudy, overcast, fog, rain, snow, storm) on <html> come from js/app.js.
+   Panels follow the phone's light or dark setting, the sky follows the sun over CONFIG.WEATHER. */
+.winter { --bg: #e8f1fc; --sky: #4f9fe0; --on-bg: #536b93; --scene: url('../img/winter-day.png'); --veil: #a9b9cd; --tint: none; }
+.winter[data-sky='dusk'] { --bg: #cfc6e6; --sky: #3d4a8f; --on-bg: #4b4478; --scene: url('../img/winter-dusk.png'); --veil: #8a83a8; --tint: brightness(.95) sepia(.5) hue-rotate(280deg) saturate(1.6); }
+.winter[data-sky='night'] { --bg: #131b3b; --sky: #070b22; --on-bg: #b4b0e0; --scene: url('../img/winter-night.png'); --veil: #1c2440; --tint: brightness(.42) sepia(.9) hue-rotate(185deg) saturate(2.6); }
+@media (prefers-color-scheme: dark) {
+  .winter:not([data-sky]) { --bg: #131b3b; --sky: #070b22; }
+}
 html.winter { background: var(--sky); }
 .winter body {
+  position: relative;
+  z-index: 0;
   background: var(--scene) 50% env(safe-area-inset-top, 0px) / 480px 860px repeat-x,
     linear-gradient(var(--sky) 0 env(safe-area-inset-top, 0px), var(--bg) 0);
   image-rendering: pixelated;
 }
-/* Falling snow: one tile taller than the screen, slid down by exactly one tile, so it loops without a seam. */
-.winter body::after {
-  content: '';
-  position: fixed;
-  left: 0;
-  right: 0;
-  top: -240px;
-  bottom: 0;
-  z-index: 10;
-  pointer-events: none;
-  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='240' fill='%23fff' shape-rendering='crispEdges'%3E%3Cpath d='M12 18h3v3h-3zM96 6h2v2h-2zM58 62h2v2h-2zM140 88h3v3h-3zM30 122h2v2h-2zM104 140h3v3h-3zM74 186h2v2h-2zM146 206h2v2h-2zM18 220h3v3h-3zM120 40h2v2h-2z'/%3E%3C/svg%3E");
-  animation: snowfall 14s linear infinite;
-}
-@keyframes snowfall { to { transform: translate3d(0, 240px, 0); } }
+/* All of it is moved with transforms only, which phones do without redrawing. Each strip is one tile longer than
+   it looks and moves by exactly one tile, so it loops without a seam. */
+#sky, #fall, #fall-front { pointer-events: none; overflow: hidden; }
+#sky { position: absolute; z-index: -1; left: 0; right: 0; top: env(safe-area-inset-top, 0px); height: 300px; }
+#fall { position: fixed; z-index: -1; inset: 0; }
+#fall-front { position: absolute; z-index: 2; left: 0; right: 0; top: 0; height: calc(284px + env(safe-area-inset-top, 0px)); }
+.winter .nametag, .winter .wx-sign { z-index: 3; }
+#sky > *, #fall > *, #fall-front > *, #fall i > b, #fall-front i > b { position: absolute; display: none; }
+
+/* sun and moon */
+#sky .orb { left: calc(50% - 34px); top: 26px; width: 40px; height: 40px; }
+.winter:is([data-wx='clear'], [data-wx='cloudy'], :not([data-wx])) #sky .orb { display: block; }
+#sky .orb svg { width: 100%; height: 100%; display: none; }
+.winter[data-sky='day'] #sky .sun, .winter[data-sky='night'] #sky .moon { display: block; }
+.winter[data-sky='day'] #sky .orb { filter: drop-shadow(0 0 10px #fff3b0); animation: orb 4s steps(4) infinite alternate; }
+@keyframes orb { to { filter: drop-shadow(0 0 18px #fff3b0); } }
+
+/* clouds */
+#sky .clouds { left: 0; right: -480px; top: 0; height: 150px; background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='480' height='150' shape-rendering='crispEdges'%3E%3Cpath fill='%23fff' d='M32 84h24v4h-24zM24 88h48v4h-48zM20 92h64v4h-64z'/%3E%3Cpath fill='%23c4d8ee' d='M28 92h48v4h-48z'/%3E%3Cpath fill='%23fff' d='M274 20h28v4h-28zM262 24h56v4h-56zM254 28h84v4h-84zM250 32h100v4h-100zM250 36h100v4h-100z'/%3E%3Cpath fill='%23c4d8ee' d='M258 36h84v4h-84z'/%3E%3Cpath fill='%23fff' d='M402 96h24v4h-24zM394 100h48v4h-48zM390 104h64v4h-64z'/%3E%3Cpath fill='%23c4d8ee' d='M398 104h48v4h-48z'/%3E%3C/svg%3E") repeat-x; filter: var(--tint); animation: drift 90s linear infinite; }
+#sky .clouds.low { top: 26px; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='480' height='150' shape-rendering='crispEdges'%3E%3Cpath fill='%23fff' d='M46 60h24v4h-24zM30 64h56v4h-56zM18 68h92v4h-92zM10 72h124v4h-124zM10 76h124v4h-124zM18 80h104v4h-104z'/%3E%3Cpath fill='%23c4d8ee' d='M26 80h88v4h-88z'/%3E%3Cpath fill='%23fff' d='M194 16h28v4h-28zM182 20h56v4h-56zM174 24h84v4h-84zM170 28h100v4h-100zM170 32h100v4h-100z'/%3E%3Cpath fill='%23c4d8ee' d='M178 32h84v4h-84z'/%3E%3Cpath fill='%23fff' d='M336 72h24v4h-24zM320 76h56v4h-56zM308 80h92v4h-92zM300 84h124v4h-124zM300 88h124v4h-124zM308 92h104v4h-104z'/%3E%3Cpath fill='%23c4d8ee' d='M316 92h88v4h-88z'/%3E%3Cpath fill='%23fff' d='M432 28h24v4h-24zM424 32h48v4h-48zM420 36h64v4h-64z'/%3E%3Cpath fill='%23c4d8ee' d='M428 36h48v4h-48z'/%3E%3C/svg%3E"); animation-duration: 60s; opacity: .92; }
+.winter:is([data-wx='clear'], :not([data-wx])) #sky .clouds.high { display: block; opacity: .55; }
+.winter[data-wx='cloudy'] #sky .clouds { display: block; }
+.winter:is([data-wx='overcast'], [data-wx='rain'], [data-wx='snow'], [data-wx='storm']) #sky :is(.clouds, .veil) { display: block; }
+.winter:is([data-wx='overcast'], [data-wx='rain'], [data-wx='storm']) #sky .clouds { opacity: .8; }
+@keyframes drift { to { transform: translate3d(-480px, 0, 0); } }
+#sky .veil { inset: 0; background: linear-gradient(var(--veil) 0 25%, transparent 90%); opacity: .75; }
+.winter[data-wx='storm'] #sky .veil { filter: brightness(.7); opacity: .85; }
+
+/* fog: soft banks sliding both ways over the slopes */
+#sky .bank { left: -480px; right: -480px; height: 90px; top: 110px; opacity: .8; background: repeating-linear-gradient(90deg, transparent 0 40px, color-mix(in srgb, var(--veil) 55%, #fff) 160px 300px, transparent 440px 480px); -webkit-mask: linear-gradient(transparent, #000 45% 60%, transparent); mask: linear-gradient(transparent, #000 45% 60%, transparent); animation: bank 40s linear infinite; }
+#sky .bank.two { top: 176px; height: 110px; animation-direction: reverse; animation-duration: 28s; }
+.winter[data-sky='night'] #sky .bank { opacity: .3; }
+.winter[data-wx='fog'] #sky :is(.bank, .veil) { display: block; }
+@keyframes bank { to { transform: translate3d(480px, 0, 0); } }
+
+/* snow: three depths, each falling while it sways */
+:is(#fall, #fall-front) .flakes { inset: 0 -20px; animation: sway 5s ease-in-out infinite alternate; }
+:is(#fall, #fall-front) .flakes > b { left: 0; right: 0; top: -240px; bottom: 0; background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='240' shape-rendering='crispEdges'%3E%3Cpath fill='%23fff' d='M68 8h2v2h-2zM138 12h2v2h-2zM122 32h2v2h-2zM66 42h2v2h-2zM44 48h2v2h-2zM124 70h2v2h-2zM100 78h2v2h-2zM66 84h2v2h-2zM58 100h2v2h-2zM50 118h2v2h-2zM102 120h2v2h-2zM22 132h2v2h-2zM116 144h2v2h-2zM4 166h2v2h-2zM4 170h2v2h-2zM58 190h2v2h-2zM46 202h2v2h-2zM78 206h2v2h-2zM54 222h2v2h-2zM56 230h2v2h-2z'/%3E%3C/svg%3E"); animation: fall 15s linear infinite; }
+:is(#fall, #fall-front) .flakes.mid { animation-duration: 3.7s; }
+:is(#fall, #fall-front) .flakes.mid > b { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='200' height='240' shape-rendering='crispEdges'%3E%3Cpath fill='%23fff' d='M180 2h4v4h-4zM102 24h4v4h-4zM96 48h4v4h-4zM40 64h4v4h-4zM88 86h4v4h-4zM158 110h4v4h-4zM156 132h4v4h-4zM90 140h4v4h-4zM94 176h4v4h-4zM126 192h4v4h-4zM50 208h4v4h-4zM184 222h4v4h-4z'/%3E%3C/svg%3E"); animation-duration: 9s; }
+:is(#fall, #fall-front) .flakes.near { animation-duration: 2.9s; }
+:is(#fall, #fall-front) .flakes.near > b { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='240' height='240' shape-rendering='crispEdges'%3E%3Cpath fill='%23fff' d='M70 32h2v2h2v2h-2v2h-2v-2h-2v-2h2zM10 66h2v2h2v2h-2v2h-2v-2h-2v-2h2zM96 96h2v2h2v2h-2v2h-2v-2h-2v-2h2zM10 120h2v2h2v2h-2v2h-2v-2h-2v-2h2zM112 148h2v2h2v2h-2v2h-2v-2h-2v-2h2zM154 200h2v2h2v2h-2v2h-2v-2h-2v-2h2zM120 206h2v2h2v2h-2v2h-2v-2h-2v-2h2z'/%3E%3C/svg%3E"); animation-duration: 6s; }
+.winter[data-wx='snow'] :is(#fall, #fall-front) :is(.flakes, .flakes > b) { display: block; }
+.winter[data-wx='snow'][data-heavy] :is(#fall, #fall-front) .flakes > b { animation-duration: 4.5s; }
+@keyframes fall { to { transform: translate3d(0, 240px, 0); } }
+@keyframes sway { from { transform: translate3d(-14px, 0, 0); } to { transform: translate3d(14px, 0, 0); } }
+
+/* rain, and a rare soft flash in a storm */
+:is(#fall, #fall-front) .drops { left: 0; right: -80px; top: -240px; bottom: 0; opacity: .75; background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='80' height='240' shape-rendering='crispEdges'%3E%3Cpath fill='%23cfe6ff' d='M48 10h2v6h-2zM46 16h2v6h-2zM44 22h2v6h-2zM58 38h2v6h-2zM56 44h2v6h-2zM54 50h2v6h-2zM62 62h2v6h-2zM60 68h2v6h-2zM58 74h2v6h-2zM52 90h2v6h-2zM50 96h2v6h-2zM48 102h2v6h-2zM12 118h2v6h-2zM10 124h2v6h-2zM8 130h2v6h-2zM30 138h2v6h-2zM28 144h2v6h-2zM26 150h2v6h-2zM50 170h2v6h-2zM48 176h2v6h-2zM46 182h2v6h-2zM22 188h2v6h-2zM20 194h2v6h-2zM18 200h2v6h-2zM36 210h2v6h-2zM34 216h2v6h-2zM32 222h2v6h-2z'/%3E%3C/svg%3E"); animation: rain .9s linear infinite; }
+.winter:is([data-wx='rain'], [data-wx='storm']) :is(#fall, #fall-front) .drops { display: block; }
+.winter:is([data-heavy], [data-wx='storm']) .drops { animation-duration: .6s; }
+@keyframes rain { to { transform: translate3d(-80px, 240px, 0); } }
+#sky .flash { inset: 0; background: linear-gradient(#e8f0ff, transparent); opacity: 0; animation: flash 11s linear infinite; }
+.winter[data-wx='storm'] #sky .flash { display: block; }
+@keyframes flash { 0%, 90%, 100% { opacity: 0; } 92% { opacity: .55; } }
+
+/* the weather sign on the home scene */
+.winter .scene .wx-sign { position: absolute; left: 0; top: 4px; padding: 10px 12px 9px; display: flex; flex-direction: column; gap: 5px; font: 400 10px/1 var(--title); color: var(--ink-soft); }
+.winter .wx-now { display: flex; align-items: center; gap: 8px; font-size: 18px; color: var(--ink); }
+.winter .wx-now .icon { vertical-align: 0; }
 
 /* ----- panels ----- */
 .winter .box, .winter dialog, .winter #toast {
@@ -143,10 +195,13 @@ html.winter { background: var(--sky); }
   box-shadow: none;
 }
 .winter .title { font-size: 15px; }
-.winter .version { color: var(--own-ink-soft); text-shadow: none; }
+.winter .version { color: var(--on-bg); text-shadow: none; }
 
-/* ----- Platinum-style buttons ----- */
+/* ----- Platinum-style buttons -----
+   Raised: a lit top edge, a shaded foot and a dark base under it. Pressed (.pressed is set by js/app.js, long enough
+   to be seen on a quick tap): the button drops onto its base, the light goes out and the red cursor snaps around it. */
 .winter :is(.pt, .action, .back, .menu > .pick, .card-actions > .pick, .song-part, .tag-btn, .sleep-btn, .toast-undo, .entry-del) {
+  position: relative;
   color: var(--txt);
   border: 3px solid var(--edge);
   border-radius: 8px;
@@ -154,22 +209,46 @@ html.winter { background: var(--sky); }
     linear-gradient(var(--top), var(--top)) 0 0 / 100% 5px no-repeat,
     linear-gradient(90deg, var(--side) 0 var(--band, 10px), transparent var(--band, 10px) calc(100% - var(--band, 10px)), var(--side) calc(100% - var(--band, 10px))),
     var(--face);
-  box-shadow: 0 4px 0 var(--edge);
+  box-shadow: inset 0 -5px 0 rgba(10, 20, 50, .2), 0 var(--lift, 6px) 0 var(--edge);
+  transition: transform .07s, box-shadow .07s;
 }
-.winter :is(.pt, .action, .back, .menu > .pick, .card-actions > .pick, .song-part.open, .tag-btn, .sleep-btn, .toast-undo, .entry-del):active:not(:disabled) {
-  transform: translateY(3px);
-  box-shadow: 0 1px 0 var(--edge);
+.winter :is(.sleep-btn, .tag-btn, .song-part, .entry-del, .toast-undo, .dur-chip) { --lift: 4px; }
+.winter :is(.pt, .action, .back, .menu > .pick, .card-actions > .pick, .song-part.open, .tag-btn, .sleep-btn, .toast-undo, .entry-del):is(:active, .pressed):not(:disabled) {
+  transform: translateY(var(--lift, 6px));
+  background:
+    linear-gradient(rgba(10, 20, 50, .38), rgba(10, 20, 50, .38)) 0 0 / 100% 6px no-repeat,
+    linear-gradient(rgba(10, 20, 50, .16), rgba(10, 20, 50, .16)),
+    linear-gradient(90deg, var(--side) 0 var(--band, 10px), transparent var(--band, 10px) calc(100% - var(--band, 10px)), var(--side) calc(100% - var(--band, 10px))),
+    var(--face);
+  box-shadow: inset 4px 0 0 rgba(10, 20, 50, .18), 0 0 0 var(--edge);
+  transition: none;
 }
+.winter :is(.pt, .action, .back, .menu > .pick, .card-actions > .pick, .song-part.open, .tag-btn, .sleep-btn, .toast-undo, .entry-del):is(:active, .pressed):not(:disabled)::after {
+  content: '';
+  position: absolute;
+  inset: -8px;
+  z-index: 1;
+  pointer-events: none;
+  --r: linear-gradient(#f0353d, #f0353d);
+  background: var(--r) 0 0 / 14px 4px, var(--r) 0 0 / 4px 14px, var(--r) 100% 0 / 14px 4px, var(--r) 100% 0 / 4px 14px,
+    var(--r) 0 100% / 14px 4px, var(--r) 0 100% / 4px 14px, var(--r) 100% 100% / 14px 4px, var(--r) 100% 100% / 4px 14px;
+  background-repeat: no-repeat;
+}
+/* panels that open something sink too */
+.winter :is(.tile, .home-card, .quests-home > .pick, .fold) { transition: transform .07s; }
+.winter :is(.tile, .home-card, .quests-home > .pick, .fold):is(:active, .pressed) { transform: translateY(4px); transition: none; }
+.winter :is(.tile, .home-card):is(:active, .pressed) { background: var(--press); box-shadow: inset 0 0 0 3px var(--trim), inset 0 0 0 5px var(--trim-2), 0 0 0 var(--bg-deep); }
 .winter :is(.pt, .action, .back, .menu > .pick):focus-visible { outline: 3px solid #e8333a; outline-offset: 3px; }
 .winter .red { --face: #ee3b3b; --side: #a93844; --top: #ff98a2; --txt: #fff; text-shadow: 2px 2px 0 rgba(0, 0, 0, .45); }
 .winter .orange { --face: #e89a26; --side: #a66f1f; --top: #ffe27c; --txt: #fff; text-shadow: 2px 2px 0 rgba(0, 0, 0, .45); }
 .winter :is(.blue, .back, [data-dialog='cancel'], [data-dialog='back']) { --face: #2590cf; --side: #1b6598; --top: #a8e6ff; --txt: #fff; text-shadow: 2px 2px 0 rgba(0, 0, 0, .45); }
 .winter .green { --face: #4fae2c; --side: #377a26; --top: #b6f58c; --txt: #fff; text-shadow: 2px 2px 0 rgba(0, 0, 0, .45); }
+.winter .purple { --face: #8b62d4; --side: #62439c; --top: #d8bdff; --txt: #fff; text-shadow: 2px 2px 0 rgba(0, 0, 0, .45); }
 .winter .grey { --face: #858aa5; --side: #5d6280; --top: #cbcede; --txt: #fff; text-shadow: 2px 2px 0 rgba(0, 0, 0, .45); }
 .winter [data-dialog='submit'] { --face: #ee3b3b; --side: #a93844; --top: #ff98a2; --txt: #fff; text-shadow: 2px 2px 0 rgba(0, 0, 0, .45); }
 .winter [data-dialog] .choice-xp, .winter [data-dialog] .arrow { color: inherit; }
 .winter .action .arrow, .winter .back .arrow, .winter .menu .pick .arrow { background: var(--txt); }
-.winter .action { margin-bottom: 2px; }
+.winter .action { margin-bottom: 4px; }
 .winter .when-label { white-space: nowrap; }
 .winter .when-hint { font-size: 13px; }
 .winter .back { min-width: 110px; }
@@ -238,14 +317,14 @@ html.winter { background: var(--sky); }
 .winter .quests-title { padding: 6px 6px 8px; }
 .winter .quests-home > .pick { min-height: 56px; margin-top: 8px; padding: 10px 10px 10px 12px; background: var(--inner); border: 2px solid var(--trim-2); border-left: 6px solid var(--c); }
 .winter .quests-home > .pick { color: var(--ink); border-radius: 4px; box-shadow: none; }
-.winter .quests-home > .pick:active { background: var(--press-hard); }
+.winter .quests-home > .pick:is(:active, .pressed) { background: var(--press-hard); box-shadow: none; }
+.winter .quests-home > .pick::after { display: none; }
 .winter .quests-home .arrow { display: none; }
 
 /* Fortune and Spirit as two tiles */
 .winter .tiles { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
 .winter .tile { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 14px 12px; text-align: center; }
 .winter .tile .tile-level { min-height: 30px; }
-.winter .tile:active { background: var(--press); }
 .winter .tile .icon-coin, .winter .tile .icon-meditate { height: 44px; width: auto; }
 .winter .tile-name { font: 400 15px/1 var(--title); }
 .winter .tile-level { display: flex; align-items: center; gap: 8px; font: 400 11px/1 var(--title); color: var(--ink-soft); }
@@ -253,17 +332,16 @@ html.winter { background: var(--sky); }
 .winter .tile .streak-mark { margin: 0; }
 .winter .tile .streak-mark .icon { margin: 0; }
 
-/* Mastery on the home screen: a cream panel, not a coloured band */
+/* Mastery on the home screen: a plain panel, not a coloured band */
 .winter .home-card .card-band { --ink: var(--own-ink); --ink-soft: var(--own-ink-soft); color: var(--own-ink); background: none; border: 0; padding: 14px 14px 0; }
 .winter .home-card .card-name { font-size: 15px; }
 .winter .home-card .card-body { padding: 12px 14px 14px; }
 .winter .home-card .skill-row + .skill-row { border-top: 0; padding-top: 0; }
-.winter button.home-card:active { background: var(--press); }
 
 /* the four buttons along the bottom */
 .winter .dock { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; margin-bottom: 4px; }
 .winter .dock .pt { display: flex; flex-direction: column; align-items: center; justify-content: flex-end; gap: 8px; min-height: 76px; padding: 10px 2px; font: 400 11px/1 var(--title); }
 
 @media (prefers-reduced-motion: reduce) {
-  .winter body::after { animation: none; display: none; }
+  #sky *, #fall *, #fall-front * { animation: none; }
 }

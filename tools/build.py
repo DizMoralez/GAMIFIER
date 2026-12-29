@@ -13,7 +13,7 @@ PLAYERS = {
     'mariam': {'config': 'players/mariam/config.js', 'sprite': 'players/mariam/sprite.js',
                'manifest': 'players/mariam/manifest.json', 'icons': 'players/mariam/icons'},
 }
-CORE = ['js/engine.js', 'js/storage.js', 'js/icons.js', 'js/sync.js', 'js/app.js']
+CORE = ['js/engine.js', 'js/storage.js', 'js/icons.js', 'js/sync.js', 'js/weather.js', 'js/app.js']
 
 
 def config_value(src, key):
@@ -23,7 +23,7 @@ def config_value(src, key):
 
 def inline_html(player):
     p = PLAYERS[player]
-    order = ['shared/band.js', p['config'], CORE[0], CORE[1], p['sprite'], CORE[2], CORE[3], CORE[4]]
+    order = ['shared/band.js', p['config'], CORE[0], CORE[1], p['sprite'], *CORE[2:]]
     parts = []
     for path in order:
         src = (ROOT / path).read_text()
@@ -56,7 +56,7 @@ def inline_html(player):
     html = html.replace('<link rel="stylesheet" href="css/style.css">', '<style>\n' + css + '</style>')
     if winter:
         extra = (ROOT / 'css' / 'winter.css').read_text()
-        for path, mime in (('fonts/silkscreen.woff2', 'font/woff2'), ('img/winter-day.png', 'image/png'), ('img/winter-night.png', 'image/png')):
+        for path, mime in (('fonts/silkscreen.woff2', 'font/woff2'), ('img/winter-day.png', 'image/png'), ('img/winter-dusk.png', 'image/png'), ('img/winter-night.png', 'image/png')):
             data = base64.b64encode((ROOT / path).read_bytes()).decode()
             extra = extra.replace(f"url('../{path}')", f'url(data:{mime};base64,{data})')
         assert "url('../" not in extra
