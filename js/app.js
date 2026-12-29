@@ -31,7 +31,7 @@ const fmt = n => n.toLocaleString('en-US');
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
 const ARROW = '<span class="arrow"></span>';
 const WINTER = CONFIG.THEME === 'winter';
-const snow = WINTER ? ' snow' : '';
+const snow = WINTER ? ' snow' : '';   // a cap of snow: only on Sanity and the two boxes in the scene
 // Pixelify's digits misread (5 looks like S), so numbers inside prose use the title font.
 const escDigits = value => esc(value).replace(/\d+/g, '<span class="digits">$&</span>');
 
@@ -65,7 +65,7 @@ function regionCardInner(id, stats) {
       <span class="card-stats">
         <span>${fmt(s.into)} / ${fmt(s.needed)} XP</span>
         ${hoursText(id)}
-        <span>${recentLabel}: ${s.recent}</span>
+        ${WINTER && region.cardStreak ? '' : `<span>${recentLabel}: ${s.recent}</span>`}
       </span>
     </span>`;
 }
@@ -82,6 +82,11 @@ function streakMark(id) {
   const { status } = CONFIG.STREAKS[id];
   return `<span class="streak-mark" aria-label="${info.run} days in a row${info.statusActive ? `, ${esc(status.name)}` : ''}">${iconSvg(status.icon, !info.statusActive)}${info.run}</span>`;
 }
+
+// The lotus stands for meditation: in colour while FLOW STATE is on, grey while it is not.
+const statusOn = id => streakInfo(data.log, CONFIG, id, Date.now()).statusActive;
+const lotus = size => iconSvg('lotus', !statusOn('spirit'), size);
+const shieldIcon = off => iconSvg(WINTER ? 'guard' : 'shield', off);
 
 // A home card without the small print.
 function leanCardInner(id, stats) {
@@ -188,15 +193,15 @@ function questOverview() {
       <span class="pick-main">
         <span class="quest-row-head">
           <span class="pick-label">${esc(q.title)}</span>
-          ${p.stages ? '' : `<span class="quest-count num${clear ? ' clear' : ''}">${clear && p.done === p.target ? 'CLEAR' : `${p.done}/${p.target}`}</span>`}
+          ${p.stages || (WINTER && !clear) ? '' : `<span class="quest-count num${clear ? ' clear' : ''}">${clear && p.done === p.target ? 'CLEAR' : `${p.done}/${p.target}`}</span>`}
         </span>
-        ${p.stages ? '' : `<span class="pick-sub">${escDigits(q.goal)}${q.type === 'streak' && p.streak ? ` · <span class="digits">${p.streak}</span> day streak` : ''}</span>`}
+        ${p.stages ? '' : `<span class="pick-sub">${escDigits(q.goal)}${!WINTER && q.type === 'streak' && p.streak ? ` · <span class="digits">${p.streak}</span> day streak` : ''}</span>`}
         ${p.stages ? `<span class="part-chips">${p.stages.flatMap(s => s.parts).map(part => `<span class="part-chip ${part.state}">${esc(part.label)}</span>`).join('')}</span>`
     : `<span class="pips" aria-hidden="true">${pips(p)}</span>`}
       </span>
     </button>`;
   }).join('');
-  return `<section class="box menu quests-home${snow}">
+  return `<section class="box menu quests-home">
     <h2 class="title quests-title">QUESTS</h2>
     ${rows}
   </section>`;
@@ -214,6 +219,7 @@ function questLogView() {
     ${rows || '<section class="box"><p class="dim">No finished quests yet.</p></section>'}`;
 }
 
+const runText = info => `${info.run} ${info.run === 1 ? 'day' : 'days'}`;
 // Streak count, the row of days (rest days striped) and the shield, shared by quest and streak panels.
 function streakBody(info, label = 'Streak') {
   const cells = streakCells(info);
@@ -221,9 +227,9 @@ function streakBody(info, label = 'Streak') {
     `<span class="day${c.done ? ' done' : ''}${c.rest ? ' rest' : ''}${c.today ? ' today' : ''}"${c.rest ? ' title="Rest day"' : ''}>${c.letter}</span>`
   )).join('');
   const shield = info.shieldReady
-    ? `${iconSvg('shield')}<span>Rest day shield: ready</span>`
-    : `${iconSvg('shield', true)}<span>Shield back in ${info.shieldBackIn} ${info.shieldBackIn === 1 ? 'day' : 'days'}</span>`;
-  return `<p class="streak">${label}: ${info.run} ${info.run === 1 ? 'day' : 'days'}</p>
+    ? `${shieldIcon(false)}<span>Rest day shield: ready</span>`
+    : `${shieldIcon(true)}<span>Shield back in ${info.shieldBackIn} ${info.shieldBackIn === 1 ? 'day' : 'days'}</span>`;
+  return `${label ? `<p class="streak">${label}: ${runText(info)}</p>` : ''}
     <div class="week" style="grid-template-columns:repeat(${cells.length},1fr)" aria-label="${info.run} days in a row">${row}</div>
     <p class="dim num shield-line">${shield}</p>`;
 }
@@ -251,7 +257,7 @@ function questPanel(q) {
   const reward = q.rewardLine || 'Quest clear!';
   return `<section class="box quest" data-region="${questColor(q)}">
     <h2 class="title">QUEST: ${esc(q.title)}</h2>
-    ${p.stages ? '' : `<p class="dim">${escDigits(q.goal)}</p>`}
+    ${p.stages || (WINTER && q.type === 'roster') ? '' : `<p class="dim">${escDigits(q.goal)}</p>`}
     ${body}
     ${p.stages && !done ? '' : `<p class="reward-line${done ? '' : ' pending'}">${escDigits(reward)}</p>`}
   </section>`;
@@ -260,22 +266,23 @@ function questPanel(q) {
 // The category's streak, its shield and its status. Left out while a streak quest shows the same thing.
 function streakPanel(id, always = false) {
   const def = CONFIG.STREAKS[id];
-  if (!def || (!always && !def.carry && questFor(id).some(q => q.type === 'streak'))) return '';
+  if (!def || ((WINTER || !always) && !def.carry && questFor(id).some(q => q.type === 'streak'))) return '';
   const info = streakInfo(data.log, CONFIG, id, Date.now());
   const st = def.status;
+  const title = def.title || `${def.name} STREAK`;
   const status = !st ? '' : info.statusActive
-    ? `<p class="status-line">${iconSvg(st.icon, false, 3)}${esc(st.name)}</p>`
+    ? WINTER && title === st.name ? '' : `<p class="status-line">${iconSvg(st.icon, false, WINTER ? 2 : 3)}${esc(st.name)}</p>`
     : `<p class="dim">${escDigits(`${st.at} days in a row earns ${st.name}`)}</p>`;
   return `<section class="box quest" data-region="${esc(id)}">
-    <h2 class="title">${esc(def.title || `${def.name} STREAK`)}</h2>
-    ${streakBody(info)}
+    <h2 class="title">${esc(title)}${WINTER ? `: ${runText(info).toUpperCase()}` : ''}</h2>
+    ${streakBody(info, WINTER ? '' : 'Streak')}
     ${status}
   </section>`;
 }
 
 const statusChips = () => Object.entries(CONFIG.STREAKS)
   .filter(([id, def]) => def.status && streakInfo(data.log, CONFIG, id, Date.now()).statusActive)
-  .map(([id, def]) => `<span class="tag status" data-region="${esc(id)}">${iconSvg(def.status.icon)}${esc(def.status.name)}</span>`)
+  .map(([id, def]) => `<span class="tag status" data-region="${esc(id)}">${WINTER ? '' : iconSvg(def.status.icon)}${esc(def.status.name)}</span>`)
   .join('');
 
 // Sanity: one tap on the hours slept each morning. Afterwards it shows the bar, and EDIT sets it again.
@@ -284,7 +291,7 @@ function sanityPanel() {
   if (!def) return '';
   const s = sanityInfo(data.log, CONFIG, Date.now());
   if (!s) {
-    return `<section class="box sanity ask" data-region="sanity">
+    return `<section class="box sanity ask${snow}" data-region="sanity">
       <h2 class="title">HOURS SLEPT?</h2>
       <div class="sleep-row">${def.choices.map(c =>
     `<button class="sleep-btn" data-act="sleep" data-hours="${c.hours}" aria-label="${esc(c.label)} hours">${esc(c.label)}</button>`).join('')}</div>
@@ -327,34 +334,34 @@ function quickPanel() {
       <button class="pt quick-time" data-act="quickStart" data-minutes="0">OPEN</button></div>
     <button class="pt quick-log" data-act="log" data-region-id="${def.region}" data-action="${picked}">LOG A SIT WITHOUT A TIMER</button>`;
   return `<div class="quick" data-region="${def.region}">
-    <button class="pt teal quick-main snow" data-act="quickToggle" aria-expanded="${quick.open}">${iconSvg('meditate')}${esc(def.label)}</button>
+    <button class="pt teal quick-main" data-act="quickToggle" aria-expanded="${quick.open}">${lotus()}${esc(def.label)}</button>
     ${kinds}${times}
   </div>`;
 }
 
 const navLinks = () => [
-  { to: 'quests', label: 'Quest Log', short: 'QUESTS', icon: 'scroll', color: 'orange' },
-  { to: 'history', label: 'History', short: 'HISTORY', icon: 'hourglass', color: 'black' },
-  ...(CONFIG.REWARDS.length ? [{ to: 'vault', label: 'Reward Vault', short: 'VAULT', icon: 'chest', color: 'green' }] : []),
-  { to: 'settings', label: 'Settings', short: 'SETUP', icon: 'gear', color: 'grey' },
+  { to: 'quests', label: 'Quest Log', short: 'QUESTS', icon: 'scroll' },
+  { to: 'history', label: 'History', short: 'HISTORY', icon: 'hourglass' },
+  ...(CONFIG.REWARDS.length ? [{ to: 'vault', label: 'Reward Vault', short: 'VAULT', icon: 'chest' }] : []),
+  { to: 'settings', label: 'Settings', short: 'SETUP', icon: 'gear' },
 ];
 
-const TILE_ICONS = { fortune: 'coin', spirit: 'meditate' };
+const TILE_ICONS = { fortune: () => iconSvg('coins'), spirit: () => lotus() };
 
 // Winter home: the character stands in the mountain scene, then sanity, the big button, quests, tiles and a dock.
 function winterHomeView(stats) {
   const tiles = CONFIG.HOME.filter(id => !CONFIG.GROUPS[id]).map(id => {
     const region = CONFIG.REGIONS[id];
     const s = stats[id];
-    return `<button class="box pick tile snow" data-region="${id}" data-act="go" data-to="${id}" aria-label="Open ${esc(region.name)}">
-      ${TILE_ICONS[id] ? iconSvg(TILE_ICONS[id], false, 4) : ''}
+    return `<button class="box pick tile" data-region="${id}" data-act="go" data-to="${id}" aria-label="Open ${esc(region.name)}">
+      ${TILE_ICONS[id] ? TILE_ICONS[id]() : ''}
       <span class="tile-name">${esc(region.name)}</span>
-      <span class="tile-level">${region.cardStreak ? streakMark(id) : ''}Lv ${s.level}</span>
+      <span class="tile-level">Lv ${s.level}${region.cardStreak && !questFor(id).some(q => q.type === 'streak') ? ` · ${runText(streakInfo(data.log, CONFIG, id, Date.now()))}` : ''}</span>
       <span class="bar"><span class="bar-fill" data-bar="${id}" style="width:${(s.into / s.needed) * 100}%"></span></span>
     </button>`;
   }).join('');
   const groups = CONFIG.HOME.filter(id => CONFIG.GROUPS[id]).map(id => `
-    <button class="box pick card home-card snow" data-region="${id}" data-act="go" data-to="${id}" aria-label="Open ${esc(CONFIG.GROUPS[id].name)}">
+    <button class="box pick card home-card" data-region="${id}" data-act="go" data-to="${id}" aria-label="Open ${esc(CONFIG.GROUPS[id].name)}">
       ${groupCardInner(id, stats).replace('<span class="card-name">', `${iconSvg('sword')}<span class="card-name">`)}
     </button>`).join('');
   return `
@@ -367,7 +374,7 @@ function winterHomeView(stats) {
     ${questOverview()}
     <div class="tiles">${tiles}</div>
     ${groups}
-    <nav class="dock">${navLinks().map(n => `<button class="pt ${n.color}" data-act="go" data-to="${n.to}" aria-label="${n.label}">${iconSvg(n.icon, false, 3)}${n.short}</button>`).join('')}</nav>
+    <nav class="dock">${navLinks().map(n => `<button class="pt" data-act="go" data-to="${n.to}" aria-label="${n.label}">${iconSvg(n.icon)}${n.short}</button>`).join('')}</nav>
     <p class="version num" id="sync-line">${esc(CONFIG.APP_NAME)} v${esc(CONFIG.VERSION)} · ${syncLabel()}</p>`;
 }
 
@@ -471,21 +478,25 @@ function regionView(id, stats) {
   const loggable = region.actions.some(a => !a.hidden);
   const shown = region.actions.filter(a => !a.hidden);
   const sets = (region.sets || []).map(set => `<section class="box menu" data-region="${id}">
-      <h2 class="title set-head">${iconSvg(set.icon)}${esc(set.label)}</h2>
+      <h2 class="title set-head">${set.icon === 'lotus' ? lotus() : iconSvg(set.icon)}${esc(set.label)}</h2>
       ${shown.filter(a => a.set === set.id).map(a => actionPick(id, a)).join('')}
     </section>`).join('');
+  // The streak quest and the streak panel say the same thing, so only one of them is on the screen, on top.
+  const quests = questFor(id);
+  const first = WINTER && region.cardStreak ? quests.filter(q => q.type === 'streak') : [];
   return `
     ${backButton()}
+    ${first.map(questPanel).join('')}
     ${region.cardStreak ? streakPanel(id, true) : ''}
     <section class="box card card-static" data-region="${id}">${regionCardInner(id, stats)}</section>
-    ${CONFIG.SANITY && CONFIG.SANITY.region === id ? sanityPanel() : ''}
+    ${!WINTER && CONFIG.SANITY && CONFIG.SANITY.region === id ? sanityPanel() : ''}
     ${loggable ? dayPicker() : ''}
     ${sets}
     <section class="box menu"${WINTER ? ` data-region="${id}"` : ''}>${id === CONFIG.ROSTER_REGION ? pick({
       key: 'nav-scholars', attrs: 'data-act="go" data-to="scholars"', label: 'Scholars',
-      sub: 'Roster, recruit, remove', right: `<span class="pick-xp">${scholars().length}</span>` }) : ''}${shown.filter(a => !a.set).map(a => actionPick(id, a) + (a.idea ? workingOnPick(id) : '')).join('')}</section>
+      sub: 'Roster, recruit, remove', right: WINTER && quests.some(q => q.type === 'roster') ? '' : `<span class="pick-xp">${scholars().length}</span>` }) : ''}${shown.filter(a => !a.set).map(a => actionPick(id, a) + (a.idea ? workingOnPick(id) : '')).join('')}</section>
     ${region.ideas ? ideasPanel(id) : ''}
-    ${questFor(id).map(questPanel).join('')}
+    ${quests.filter(q => !first.includes(q)).map(questPanel).join('')}
     ${region.cardStreak ? '' : streakPanel(id)}`;
 }
 

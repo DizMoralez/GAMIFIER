@@ -50,6 +50,7 @@ The repo root is YANCHI's PWA and runs with no build step. Mariam's game (MARIAM
 - `js/sync.js`: the Google Sheet connection. `server/Code.gs` is the script it talks to.
 - `js/app.js`: screens and events.
 - `sw.js`: offline cache. Network first, saved copy only when offline or slow; a new `CACHE` name reloads open pages. If you add a file the app needs, add it to `FILES` here too.
+- `tools/draw_icons.py`: draws the coins, lotus, chest and the other big icons into `js/icons.js`.
 - `tools/fit_portrait.py`: turns a 1024x1024 pixel picture into `img/portrait.png`, the portrait in the app.
 - `tools/draw_portrait.py`: draws the older 64x64 portrait with the cap, now only for the app icons, into `tools/icon-portrait.js` (the old 96x96 bust is `tools/draw_portrait_anime.py`).
 - `tools/make_icons.py`: redraws the icons from `tools/icon-portrait.js`. Run it after the portrait changes.
