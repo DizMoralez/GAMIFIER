@@ -1,0 +1,269 @@
+/* Winter theme: GBA-style panels, Platinum-style buttons, snowy mountains behind everything.
+   Only a page with class="winter" on <html> has it (CONFIG.THEME). Loaded after style.css.
+   The backgrounds come from tools/draw_winter.py. */
+@font-face {
+  font-family: 'Silkscreen';
+  src: url('../fonts/silkscreen.woff2') format('woff2');
+  font-display: swap;
+}
+
+.winter {
+  --bg: #e8f1fc;
+  --bg-deep: rgba(0, 0, 0, .28);
+  --sky: #4f9fe0;
+  --scene: url('../img/winter-day.png');
+  --box: #fff6dc;
+  --box-line: #c79a55;
+  --trim: #e2a93b;
+  --trim-2: #a86d1c;
+  --inner: #f6e8c0;
+  --ink: #3b2416;
+  --own-ink: #3b2416;
+  --ink-soft: #7a5b3c;
+  --own-ink-soft: #7a5b3c;
+  --track: #4a3626;
+  --line: #3b2416;
+  --shadow: #3b2416;
+  --rule: #ead9ae;
+  --rule-soft: #e4d2a4;
+  --press: #f3e4bb;
+  --press-mid: #efdcab;
+  --press-hard: #e8d29b;
+  --empty: #f1e2b8;
+  --fog: #e6dabc;
+  --fog-2: #ded0ab;
+  --fog-ink: #8d744c;
+  --rest: #e4d5ab;
+  --rest-2: #f4e8c6;
+  --field: #fffdf4;
+  --hp-empty: #d9cbb0;
+  --cap: #fff;
+  --cap-shade: #c3d9f5;
+  --title: 'Silkscreen', 'Press Start 2P', ui-monospace, Menlo, monospace;
+  /* buttons */
+  --face: #fdfaf0;
+  --side: #dcd3bd;
+  --top: #fff;
+  --txt: var(--own-ink);
+  --edge: #26242c;
+}
+@media (prefers-color-scheme: dark) {
+  .winter.auto-dark {
+    --bg: #131b3b;
+    --bg-deep: rgba(0, 0, 0, .45);
+    --sky: #070b22;
+    --scene: url('../img/winter-night.png');
+    --box: #1f2250;
+    --box-line: #8a6a2c;
+    --trim: #d9a441;
+    --trim-2: #7a5418;
+    --inner: #2a2e68;
+    --ink: #f6f1ff;
+    --own-ink: #f6f1ff;
+    --ink-soft: #b4b0e0;
+    --own-ink-soft: #b4b0e0;
+    --track: #0a0b1e;
+    --line: #05060f;
+    --shadow: #000;
+    --rule: #343876;
+    --rule-soft: #3b3f80;
+    --press: #2c3070;
+    --press-mid: #343980;
+    --press-hard: #3d4390;
+    --empty: #2c3070;
+    --fog: #25285a;
+    --fog-2: #2b2e64;
+    --fog-ink: #8a87bd;
+    --rest: #2c3070;
+    --rest-2: #232659;
+    --field: #131536;
+    --past: #2e2820;
+    --current: #2e2759;
+    --hp-empty: #3a3d6e;
+    --cap: #dbe6ff;
+    --cap-shade: #8ea4d8;
+    --face: #353a80;
+    --side: #262a62;
+    --top: #6a72c4;
+    --edge: #05060f;
+  }
+}
+
+/* ----- the mountains and the snow ----- */
+html.winter { background: var(--sky); }
+.winter body {
+  background: var(--scene) 50% env(safe-area-inset-top, 0px) / 480px 860px repeat-x,
+    linear-gradient(var(--sky) 0 env(safe-area-inset-top, 0px), var(--bg) 0);
+  image-rendering: pixelated;
+}
+/* Falling snow: one tile taller than the screen, slid down by exactly one tile, so it loops without a seam. */
+.winter body::after {
+  content: '';
+  position: fixed;
+  left: 0;
+  right: 0;
+  top: -240px;
+  bottom: 0;
+  z-index: 10;
+  pointer-events: none;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='240' fill='%23fff' shape-rendering='crispEdges'%3E%3Cpath d='M12 18h3v3h-3zM96 6h2v2h-2zM58 62h2v2h-2zM140 88h3v3h-3zM30 122h2v2h-2zM104 140h3v3h-3zM74 186h2v2h-2zM146 206h2v2h-2zM18 220h3v3h-3zM120 40h2v2h-2z'/%3E%3C/svg%3E");
+  animation: snowfall 14s linear infinite;
+}
+@keyframes snowfall { to { transform: translate3d(0, 240px, 0); } }
+
+/* ----- panels ----- */
+.winter .box, .winter dialog, .winter #toast {
+  border: 3px solid var(--line);
+  border-radius: 6px;
+  box-shadow: inset 0 0 0 3px var(--trim), inset 0 0 0 5px var(--trim-2), 0 4px 0 var(--bg-deep);
+}
+.winter .card { overflow: visible; }
+.winter .card-band { border-radius: 3px 3px 0 0; }
+.winter .card-static .card-band, .winter button.card:not(.home-card) .card-band { margin: 5px 5px 0; }
+.winter .fold[aria-expanded='false'] { padding-bottom: 2px; }
+/* a cap of snow along the top */
+.winter .snow { position: relative; }
+.winter .snow::before {
+  content: '';
+  position: absolute;
+  left: -2px;
+  right: -2px;
+  top: -10px;
+  height: 12px;
+  pointer-events: none;
+  background: var(--cap);
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='64' height='14' shape-rendering='crispEdges'%3E%3Cpath d='M0 7h2V5h6V3h8v2h6v2h6V4h4V2h10v2h6v3h6V5h4V3h8v2h6v2h2v5H0z'/%3E%3C/svg%3E") 0 0 / 64px 14px repeat-x;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='64' height='14' shape-rendering='crispEdges'%3E%3Cpath d='M0 7h2V5h6V3h8v2h6v2h6V4h4V2h10v2h6v3h6V5h4V3h8v2h6v2h2v5H0z'/%3E%3C/svg%3E") 0 0 / 64px 14px repeat-x;
+  filter: drop-shadow(0 2px 0 var(--cap-shade));
+}
+.winter .bar { border-color: var(--line); border-radius: 2px; }
+.winter .bar-fill {
+  background: repeating-linear-gradient(90deg, transparent 0 8px, rgba(0, 0, 0, .28) 8px 10px),
+    linear-gradient(rgba(255, 255, 255, .45) 0 3px, transparent 3px), var(--c);
+  box-shadow: none;
+}
+.winter .title { font-size: 15px; }
+.winter .version { color: var(--own-ink-soft); text-shadow: none; }
+
+/* ----- Platinum-style buttons ----- */
+.winter :is(.pt, .action, .back, .menu > .pick, .card-actions > .pick, .song-part, .tag-btn, .sleep-btn, .toast-undo, .entry-del) {
+  color: var(--txt);
+  border: 3px solid var(--edge);
+  border-radius: 8px;
+  background:
+    linear-gradient(var(--top), var(--top)) 0 0 / 100% 5px no-repeat,
+    linear-gradient(90deg, var(--side) 0 var(--band, 10px), transparent var(--band, 10px) calc(100% - var(--band, 10px)), var(--side) calc(100% - var(--band, 10px))),
+    var(--face);
+  box-shadow: 0 4px 0 var(--edge);
+}
+.winter :is(.pt, .action, .back, .menu > .pick, .card-actions > .pick, .song-part.open, .tag-btn, .sleep-btn, .toast-undo, .entry-del):active:not(:disabled) {
+  transform: translateY(3px);
+  box-shadow: 0 1px 0 var(--edge);
+}
+.winter :is(.pt, .action, .back, .menu > .pick):focus-visible { outline: 3px solid #e8333a; outline-offset: 3px; }
+.winter .red { --face: #ee3b3b; --side: #a93844; --top: #ff98a2; --txt: #fff; text-shadow: 2px 2px 0 rgba(0, 0, 0, .45); }
+.winter .orange { --face: #e89a26; --side: #a66f1f; --top: #ffe27c; --txt: #fff; text-shadow: 2px 2px 0 rgba(0, 0, 0, .45); }
+.winter :is(.blue, .back, [data-dialog='cancel'], [data-dialog='back']) { --face: #2590cf; --side: #1b6598; --top: #a8e6ff; --txt: #fff; text-shadow: 2px 2px 0 rgba(0, 0, 0, .45); }
+.winter .green { --face: #4fae2c; --side: #377a26; --top: #b6f58c; --txt: #fff; text-shadow: 2px 2px 0 rgba(0, 0, 0, .45); }
+.winter .grey { --face: #858aa5; --side: #5d6280; --top: #cbcede; --txt: #fff; text-shadow: 2px 2px 0 rgba(0, 0, 0, .45); }
+.winter [data-dialog='submit'] { --face: #ee3b3b; --side: #a93844; --top: #ff98a2; --txt: #fff; text-shadow: 2px 2px 0 rgba(0, 0, 0, .45); }
+.winter [data-dialog] .choice-xp, .winter [data-dialog] .arrow { color: inherit; }
+.winter .action .arrow, .winter .back .arrow, .winter .menu .pick .arrow { background: var(--txt); }
+.winter .action { margin-bottom: 2px; }
+.winter .when-label { white-space: nowrap; }
+.winter .when-hint { font-size: 13px; }
+.winter .back { min-width: 110px; }
+/* lists of actions: each one a button of its own, tinted like a move in a battle menu */
+.winter .menu { padding: 10px; }
+.winter .menu > * + * { border-top: 3px solid var(--edge); }
+.winter .menu > .pick + .pick, .winter .card-actions > .pick + .pick { margin-top: 10px; border-top: 3px solid var(--edge); }
+.winter :is(.menu, .card-actions) > .pick {
+  --face: color-mix(in srgb, var(--c, var(--trim)) 16%, var(--box));
+  --side: color-mix(in srgb, var(--c, var(--trim)) 70%, var(--box));
+  --top: color-mix(in srgb, var(--c, var(--trim)) 40%, #fff);
+  padding-left: 14px;
+  padding-right: 18px;
+}
+.winter .menu > .pick:last-child { margin-bottom: 4px; }
+.winter .card-actions { padding: 10px 10px 12px; border-top: 0; }
+.winter .menu .set-head { border: 0; }
+.winter .menu > .set-head + .pick { border-top: 3px solid var(--edge); }
+.winter .pick:disabled { color: var(--fog-ink); background: repeating-linear-gradient(135deg, var(--fog) 0 6px, var(--fog-2) 6px 12px); box-shadow: none; }
+.winter .song-part.done { color: #262626; background: var(--c); box-shadow: 0 2px 0 var(--edge); }
+.winter .song-part.locked { color: var(--fog-ink); background: repeating-linear-gradient(135deg, var(--fog) 0 6px, var(--fog-2) 6px 12px); box-shadow: none; }
+.winter .tag-btn[aria-pressed='true'] { --face: #ee3b3b; --side: #a93844; --top: #ff98a2; color: #fff; }
+.winter .entry-del { border-radius: 6px; }
+.winter :is(.sleep-btn, .tag-btn, .song-part, .entry-del, .toast-undo) { --band: 4px; }
+.winter [data-act='timerStop'] { --face: #4fae2c; --side: #377a26; --top: #b6f58c; --txt: #fff; text-shadow: 2px 2px 0 rgba(0, 0, 0, .45); }
+.winter [data-act='timerCancel'] { --face: #858aa5; --side: #5d6280; --top: #cbcede; --txt: #fff; text-shadow: 2px 2px 0 rgba(0, 0, 0, .45); }
+
+/* ----- home: the scene with the character in it ----- */
+/* the panel below overlaps the foot of the scene, so the character stands behind it */
+.winter .scene { position: relative; height: 270px; margin-bottom: -16px; }
+.winter .scene + * { position: relative; }
+.winter .scene > svg { position: absolute; left: -6px; bottom: 0; width: 164px; height: 164px; }
+.winter .nametag { position: absolute; right: 0; top: 4px; max-width: 62%; padding: 10px 12px; text-align: right; display: flex; flex-direction: column; align-items: flex-end; gap: 6px; }
+.winter .nametag .hero-rank { margin: -4px 0 0; }
+.winter .nametag .chips { justify-content: flex-end; }
+
+/* the big button and what drops out of it */
+.winter .quick { display: flex; flex-direction: column; gap: 12px; }
+.winter .quick-main {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
+  min-height: 96px;
+  width: 100%;
+  font: 400 26px/1 var(--title);
+  letter-spacing: 1px;
+}
+.winter .quick-main .icon { filter: drop-shadow(2px 2px 0 rgba(0, 0, 0, .35)); }
+.winter .quick-row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.winter .quick-kind { min-height: 66px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; font: 400 15px/1 var(--title); }
+.winter .quick-kind small { font: 400 10px/1 var(--title); }
+.winter .quick-kind[aria-pressed='false'] { filter: saturate(.45) brightness(.82); }
+.winter .quick-times { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+.winter .quick-time { min-height: 52px; font: 400 16px/1 var(--title); }
+.winter .quick-label { justify-self: center; align-self: center; padding: 4px 10px; font: 400 11px/1.4 var(--title); background: var(--box); border: 3px solid var(--line); border-radius: 4px; }
+.winter .quick-log { min-height: 48px; font: 400 12px/1.3 var(--title); }
+
+/* a running timer */
+.winter .timer-clock { font-size: 40px; }
+.winter .timer .stack { gap: 12px; }
+.winter .timer-hint { margin-bottom: 10px; font-size: 16px; }
+
+/* quests: a card inside the panel for each */
+.winter .quests-home { padding: 10px; }
+.winter .quests-title { padding: 6px 6px 8px; }
+.winter .quests-home > .pick { min-height: 56px; margin-top: 8px; padding: 10px 10px 10px 12px; background: var(--inner); border: 2px solid var(--trim-2); border-left: 6px solid var(--c); }
+.winter .quests-home > .pick { color: var(--ink); border-radius: 4px; box-shadow: none; }
+.winter .quests-home > .pick:active { background: var(--press-hard); }
+.winter .quests-home .arrow { display: none; }
+
+/* Fortune and Spirit as two tiles */
+.winter .tiles { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.winter .tile { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 14px 12px; text-align: center; }
+.winter .tile .tile-level { min-height: 30px; }
+.winter .tile:active { background: var(--press); }
+.winter .tile .icon-coin, .winter .tile .icon-meditate { height: 44px; width: auto; }
+.winter .tile-name { font: 400 15px/1 var(--title); }
+.winter .tile-level { display: flex; align-items: center; gap: 8px; font: 400 11px/1 var(--title); color: var(--ink-soft); }
+.winter .tile .bar { align-self: stretch; margin: 2px 0 0; }
+.winter .tile .streak-mark { margin: 0; }
+.winter .tile .streak-mark .icon { margin: 0; }
+
+/* Mastery on the home screen: a cream panel, not a coloured band */
+.winter .home-card .card-band { --ink: var(--own-ink); --ink-soft: var(--own-ink-soft); color: var(--own-ink); background: none; border: 0; padding: 14px 14px 0; }
+.winter .home-card .card-name { font-size: 15px; }
+.winter .home-card .card-body { padding: 12px 14px 14px; }
+.winter .home-card .skill-row + .skill-row { border-top: 0; padding-top: 0; }
+.winter button.home-card:active { background: var(--press); }
+
+/* the four buttons along the bottom */
+.winter .dock { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; margin-bottom: 4px; }
+.winter .dock .pt { display: flex; flex-direction: column; align-items: center; justify-content: flex-end; gap: 8px; min-height: 76px; padding: 10px 2px; font: 400 11px/1 var(--title); }
+
+@media (prefers-reduced-motion: reduce) {
+  .winter body::after { animation: none; display: none; }
+}

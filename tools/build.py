@@ -37,8 +37,12 @@ def inline_html(player):
     html = html.replace('<title>GAMIFIER</title>', f'<title>{name}</title>')
     html = html.replace('content="GAMIFIER"', f'content="{name}"')
     html = html.replace('''content="YANCHI's real-life RPG habit logger"''', f'content="{desc}"')
+    winter = bool(re.search(r"^  THEME: 'winter',$", cfg, re.M))
+    if not winter:
+        html = html.replace(' winter">', '">').replace('<link rel="stylesheet" href="css/winter.css">\n', '')
+        html = html.replace('#4f9fe0', '#7a7a7a').replace('#070b22', '#101014')
     if not re.search(r'^  AUTO_DARK: true,$', cfg, re.M):
-        html = html.replace(' class="auto-dark"', '')
+        html = html.replace('class="auto-dark winter"', 'class="winter"').replace(' class="auto-dark"', '')
         html = re.sub(r'<meta name="theme-color"[^>]*dark\)">\n', '', html)
         html = html.replace(' media="(prefers-color-scheme: light)"', '')
     # The stylesheet and fonts go inside the page too: some viewers (Claude artifacts on older iOS) load the
@@ -50,6 +54,13 @@ def inline_html(player):
     assert '../fonts/' not in css
     html = re.sub(r'<link rel="preload" href="fonts/[^"]+" as="font"[^>]*>\n', '', html)
     html = html.replace('<link rel="stylesheet" href="css/style.css">', '<style>\n' + css + '</style>')
+    if winter:
+        extra = (ROOT / 'css' / 'winter.css').read_text()
+        for path, mime in (('fonts/silkscreen.woff2', 'font/woff2'), ('img/winter-day.png', 'image/png'), ('img/winter-night.png', 'image/png')):
+            data = base64.b64encode((ROOT / path).read_bytes()).decode()
+            extra = extra.replace(f"url('../{path}')", f'url(data:{mime};base64,{data})')
+        assert "url('../" not in extra
+        html = html.replace('<link rel="stylesheet" href="css/winter.css">', '<style>\n' + extra + '</style>')
     return html.replace('<script type="module" src="js/app.js"></script>',
                         '<script>\n' + js.replace('</script', '<\\/script') + '\n</script>')
 

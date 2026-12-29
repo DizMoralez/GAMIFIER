@@ -1,6 +1,6 @@
 # GAMIFIER v1
 
-Phone-first PWA: a real-life RPG habit logger with three regions: Fortune (School), Spirit (meditation, banya, yoga, plus the daily Sanity bar) and Mastery (guitar, vocals and production). Quests show on the home screen. Dark mode follows the phone; every color sits at the top of `css/style.css`. Plain HTML, CSS and JS with no build step. Data stays on the device unless you connect sync.
+Phone-first PWA: a real-life RPG habit logger with three regions: Fortune (School), Spirit (meditation, banya, yoga, plus the daily Sanity bar) and Mastery (guitar, vocals and production). Quests show on the home screen. Dark mode follows the phone; the base colors sit at the top of `css/style.css` and the winter theme's at the top of `css/winter.css`. The home screen has a MEDITATE button with a countdown or open timer. A countdown logs itself when it ends; its bell only sounds while the app is on screen. Plain HTML, CSS and JS with no build step. Data stays on the device unless you connect sync.
 
 ## Sync (optional)
 
@@ -45,6 +45,7 @@ The repo root is YANCHI's PWA and runs with no build step. Mariam's game (MARIAM
 - `js/engine.js`: pure game rules. Everything is derived from the log.
 - `js/icons.js`: pixel icons for statuses (lotus, note) and the shield.
 - `js/storage.js`: the saved data on the device (app.js also keeps the timer and sync queue there).
+- `css/winter.css`: the winter look (`THEME: 'winter'` in the config). `tools/draw_winter.py` draws its backgrounds into `img/`.
 - `js/sync.js`: the Google Sheet connection. `server/Code.gs` is the script it talks to.
 - `js/app.js`: screens and events.
 - `sw.js`: offline cache. Network first, saved copy only when offline or slow; a new `CACHE` name reloads open pages. If you add a file the app needs, add it to `FILES` here too.
@@ -53,7 +54,7 @@ The repo root is YANCHI's PWA and runs with no build step. Mariam's game (MARIAM
 
 ## Version
 
-Current: 1.17. `VERSION` in `js/config.js` shows at the bottom of Settings; `CACHE` in `sw.js` carries it too.
+Current: 1.18. `VERSION` in `js/config.js` shows at the bottom of Settings; `CACHE` in `sw.js` carries it too.
 
 ## Updating
 
@@ -61,4 +62,4 @@ Change a file and push. The service worker shows the cached version first and re
 
 ## Fonts
 
-Press Start 2P and Pixelify Sans, both from Google Fonts under the SIL Open Font License.
+Press Start 2P, Pixelify Sans and Silkscreen (winter theme), all from Google Fonts under the SIL Open Font License.

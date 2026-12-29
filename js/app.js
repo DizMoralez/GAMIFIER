@@ -29,6 +29,8 @@ const esc = value => String(value).replace(/[&<>"']/g, c => (
 const fmt = n => n.toLocaleString('en-US');
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
 const ARROW = '<span class="arrow"></span>';
+const WINTER = CONFIG.THEME === 'winter';
+const snow = WINTER ? ' snow' : '';
 // Pixelify's digits misread (5 looks like S), so numbers inside prose use the title font.
 const escDigits = value => esc(value).replace(/\d+/g, '<span class="digits">$&</span>');
 
@@ -193,7 +195,7 @@ function questOverview() {
       </span>
     </button>`;
   }).join('');
-  return `<section class="box menu quests-home">
+  return `<section class="box menu quests-home${snow}">
     <h2 class="title quests-title">QUESTS</h2>
     ${rows}
   </section>`;
@@ -289,7 +291,7 @@ function sanityPanel() {
     </section>`;
   }
   const mood = s.value <= def.danger ? 'danger' : s.value <= def.low ? 'low' : 'good';
-  return `<section class="box sanity" data-region="sanity">
+  return `<section class="box sanity${snow}" data-region="sanity">
     <h2 class="title">SANITY</h2>
     <div class="hp ${mood}" role="img" aria-label="${s.value} of 100"><div class="hp-in"><div class="hp-fill" style="width:${s.value}%"></div></div></div>
     <button class="sanity-link" data-act="sanityChange">EDIT</button>
@@ -306,7 +308,70 @@ const warmedToday = () => {
   return data.log.some(e => findAction(CONFIG, e.region, e.action)?.boost && gameDay(e.ts, CONFIG) === today);
 };
 
+// The big button on the winter home screen: MEDITATE drops down to the kind of sit, then a timer or a plain log.
+const quick = { open: false, action: null };
+
+function quickPanel() {
+  const def = CONFIG.QUICK_SIT;
+  if (!def) return '';
+  if (timer && timer.region === def.region && def.actions.includes(timer.action)) return timerBar();
+  const picked = def.actions.includes(quick.action) ? quick.action : null;
+  const kinds = !quick.open ? '' : `<div class="quick-row">${def.actions.map((id, i) => {
+    const a = findAction(CONFIG, def.region, id);
+    return `<button class="pt quick-kind ${i ? 'green' : 'blue'}" data-act="quickKind" data-id="${id}"${picked ? ` aria-pressed="${picked === id}"` : ''}>
+      ${esc(a.label.replace(/ sesh$/i, '').toUpperCase())}<small>+${a.perHour / 60} XP/MIN</small></button>`;
+  }).join('')}</div>`;
+  const times = !quick.open || !picked ? '' : `<span class="quick-label">START A TIMER (MIN)</span>
+    <div class="quick-times">${def.minutes.map(m => `<button class="pt quick-time orange" data-act="quickStart" data-minutes="${m}">${m}</button>`).join('')}
+      <button class="pt quick-time orange" data-act="quickStart" data-minutes="0">OPEN</button></div>
+    <button class="pt quick-log" data-act="log" data-region-id="${def.region}" data-action="${picked}">LOG A SIT WITHOUT A TIMER</button>`;
+  return `<div class="quick" data-region="${def.region}">
+    <button class="pt red quick-main snow" data-act="quickToggle" aria-expanded="${quick.open}">${iconSvg('meditate', false, 3)}${esc(def.label)}</button>
+    ${kinds}${times}
+  </div>`;
+}
+
+const navLinks = () => [
+  { to: 'quests', label: 'Quest Log', short: 'QUESTS', icon: 'scroll', color: 'orange' },
+  { to: 'history', label: 'History', short: 'HISTORY', icon: 'hourglass', color: 'blue' },
+  ...(CONFIG.REWARDS.length ? [{ to: 'vault', label: 'Reward Vault', short: 'VAULT', icon: 'chest', color: 'green' }] : []),
+  { to: 'settings', label: 'Settings', short: 'SETUP', icon: 'gear', color: 'grey' },
+];
+
+const TILE_ICONS = { fortune: 'coin', spirit: 'meditate' };
+
+// Winter home: the character stands in the mountain scene, then sanity, the big button, quests, tiles and a dock.
+function winterHomeView(stats) {
+  const tiles = CONFIG.HOME.filter(id => !CONFIG.GROUPS[id]).map(id => {
+    const region = CONFIG.REGIONS[id];
+    const s = stats[id];
+    return `<button class="box pick tile snow" data-region="${id}" data-act="go" data-to="${id}" aria-label="Open ${esc(region.name)}">
+      ${TILE_ICONS[id] ? iconSvg(TILE_ICONS[id], false, 4) : ''}
+      <span class="tile-name">${esc(region.name)}</span>
+      <span class="tile-level">${region.cardStreak ? streakMark(id) : ''}Lv ${s.level}</span>
+      <span class="bar"><span class="bar-fill" data-bar="${id}" style="width:${(s.into / s.needed) * 100}%"></span></span>
+    </button>`;
+  }).join('');
+  const groups = CONFIG.HOME.filter(id => CONFIG.GROUPS[id]).map(id => `
+    <button class="box pick card home-card snow" data-region="${id}" data-act="go" data-to="${id}" aria-label="Open ${esc(CONFIG.GROUPS[id].name)}">
+      ${groupCardInner(id, stats).replace('<span class="card-name">', `${iconSvg('sword')}<span class="card-name">`)}
+    </button>`).join('');
+  return `
+    <section class="scene">${spriteSvg()}<div class="box nametag snow"><h1 class="hero-name">${esc(CONFIG.CHARACTER)}</h1>
+      ${heroTitle() ? `<p class="hero-rank">${esc(heroTitle().toUpperCase())}</p>` : ''}
+      <div class="chips">${statusChips()}${warmedToday() ? '<span class="tag">WARMED +20%</span>' : ''}<span class="tag">TODAY +${fmt(todayXp())}</span></div></div></section>
+    ${backupNudge()}
+    ${sanityPanel()}
+    ${quickPanel()}
+    ${questOverview()}
+    <div class="tiles">${tiles}</div>
+    ${groups}
+    <nav class="dock">${navLinks().map(n => `<button class="pt ${n.color}" data-act="go" data-to="${n.to}" aria-label="${n.label}">${iconSvg(n.icon, false, 3)}${n.short}</button>`).join('')}</nav>
+    <p class="version num" id="sync-line">${esc(CONFIG.APP_NAME)} v${esc(CONFIG.VERSION)} · ${syncLabel()}</p>`;
+}
+
 function homeView(_route, stats) {
+  if (WINTER) return winterHomeView(stats);
   const cards = CONFIG.HOME.map(id => `
     <button class="box pick card" data-region="${id}" data-act="go" data-to="${id}" aria-label="Open ${esc((CONFIG.GROUPS[id] || CONFIG.REGIONS[id]).name)}">
       ${CONFIG.GROUPS[id] ? groupCardInner(id, stats) : CONFIG.HOME_LEAN ? leanCardInner(id, stats) : regionCardInner(id, stats)}
@@ -350,7 +415,7 @@ const comboRate = c => c.writes.reduce((sum, w) => sum + findAction(CONFIG, w.re
 const comboPicks = id => {
   const list = combosFor(id);
   if (!list.length) return '';
-  return `<section class="box menu combos">${list.map(c => pick({
+  return `<section class="box menu combos"${WINTER ? ` data-region="${esc(id)}"` : ''}>${list.map(c => pick({
     key: `combo-${c.id}`,
     attrs: `data-act="combo" data-id="${esc(c.id)}"`,
     label: c.label,
@@ -415,7 +480,7 @@ function regionView(id, stats) {
     ${CONFIG.SANITY && CONFIG.SANITY.region === id ? sanityPanel() : ''}
     ${loggable ? dayPicker() : ''}
     ${sets}
-    <section class="box menu">${id === CONFIG.ROSTER_REGION ? pick({
+    <section class="box menu"${WINTER ? ` data-region="${id}"` : ''}>${id === CONFIG.ROSTER_REGION ? pick({
       key: 'nav-scholars', attrs: 'data-act="go" data-to="scholars"', label: 'Scholars',
       sub: 'Roster, recruit, remove', right: `<span class="pick-xp">${scholars().length}</span>` }) : ''}${shown.filter(a => !a.set).map(a => actionPick(id, a) + (a.idea ? workingOnPick(id) : '')).join('')}</section>
     ${region.ideas ? ideasPanel(id) : ''}
@@ -594,8 +659,9 @@ function render() {
   const route = currentRoute();
   const views = { home: homeView, history: historyView, vault: vaultView, settings: settingsView, scholars: scholarsView, quests: questLogView };
   const view = views[route] || (CONFIG.GROUPS[route] ? groupView : regionView);
-  $('#view').innerHTML = timerBar() + view(route, stats);
-  tickTimer();
+  // The winter home screen shows a running sit inside the big button's place, not on top of the scene.
+  const inPlace = WINTER && route === 'home' && timer && CONFIG.QUICK_SIT?.actions.includes(timer.action) && timer.region === CONFIG.QUICK_SIT.region;
+  $('#view').innerHTML = (inPlace ? '' : timerBar()) + view(route, stats);
   if (cursor) document.querySelector(`[data-key="${CSS.escape(cursor)}"]`)?.classList.add('is-cursor');
   return stats;
 }
@@ -821,8 +887,9 @@ function timerBar() {
   const action = timer && findAction(CONFIG, timer.region, timer.action);
   if (!action) return '';
   return `<section class="box timer" data-region="${esc(timer.region)}">
-    <p class="dim">${esc(action.label)}</p>
-    <p class="timer-clock" id="timer-clock">${clock(Date.now() - timer.start)}</p>
+    <p class="dim">${esc(action.label)}${timer.length ? escDigits(`, ${timer.length} min`) : ''}</p>
+    <p class="timer-clock" id="timer-clock">${timerText()}</p>
+    ${timer.length ? `<p class="dim timer-hint">${esc(bellHint())}</p>` : ''}
     <div class="stack">
       <button class="action" data-act="timerStop">${ARROW}STOP AND LOG</button>
       <button class="action" data-act="timerCancel">${ARROW}CANCEL TIMER</button>
@@ -830,16 +897,82 @@ function timerBar() {
   </section>`;
 }
 
+// A countdown shows what is left (rounded up, so it starts on the full length), the others what has passed.
+const timerEnd = () => timer.start + timer.length * 60000;
+const timerText = () => (timer.length ? clock(Math.max(0, timerEnd() - Date.now()) + 999) : clock(Date.now() - timer.start));
+
+// The bell. A page can only make sound after a tap, so the audio is opened when the timer starts.
+let audio = null;
+let wakeLock = null;
+function openAudio() {
+  try {
+    audio = audio || new (window.AudioContext || window.webkitAudioContext)();
+    audio.resume();
+  } catch (err) { audio = null; }
+}
+function ringBell() {
+  if (!audio) return;
+  // Without this an iPhone on silent stays silent. Set only for the bell, so music playing earlier is left alone.
+  if (navigator.audioSession) navigator.audioSession.type = 'playback';
+  audio.resume();
+  for (const delay of [0, 1.4, 2.8]) {
+    for (const [hz, gain] of [[528, .35], [1056, .12], [1584, .05]]) {
+      const tone = audio.createOscillator();
+      const vol = audio.createGain();
+      const at = audio.currentTime + delay;
+      tone.frequency.value = hz;
+      vol.gain.setValueAtTime(gain, at);
+      vol.gain.exponentialRampToValueAtTime(.001, at + 2.4);
+      tone.connect(vol).connect(audio.destination);
+      tone.start(at);
+      tone.stop(at + 2.5);
+    }
+  }
+  setTimeout(() => { if (navigator.audioSession) navigator.audioSession.type = 'auto'; }, 6000);
+}
+// Keeps the screen on while a countdown runs, where the phone allows it.
+async function keepAwake() {
+  if (!timer?.length || document.hidden || (wakeLock && !wakeLock.released)) return;
+  try { wakeLock = await navigator.wakeLock.request('screen'); } catch (err) { wakeLock = null; }
+  const hint = $('.timer-hint');
+  if (hint) hint.textContent = bellHint();
+}
+const letSleep = () => { wakeLock?.release().catch(() => {}); wakeLock = null; };
+const bellHint = () => {
+  if (!audio) return 'No bell this time, the app was reopened. The sit still logs itself.';
+  if (wakeLock && !wakeLock.released) return 'The screen stays on for the bell. Lock it or leave the app and there is no bell, but the time still counts.';
+  return 'Keep this screen on for the bell. If it locks there is no bell, but the time still counts.';
+};
+
+// A countdown that reached zero logs itself, dated at the moment it ended, even if that was while the app was closed.
+// The id comes from the start time, so two devices finishing the same sit make one entry.
+function finishTimer() {
+  const { region, action, start, length } = timer;
+  const end = timerEnd();
+  const id = `sit-${start}`;
+  const late = Date.now() - end > 5000;
+  saveTimer(null);
+  letSleep();
+  if (data.log.some(e => e.id === id)) { render(); return; }
+  if (!late) ringBell();
+  logEntry(region, action, { id, minutes: length, ts: end });
+}
+
 function tickTimer() {
+  if (!timer) return;
+  if (timer.length && Date.now() >= timerEnd() && !$('#modal').open) { finishTimer(); return; }
   const el = $('#timer-clock');
-  if (el && timer) el.textContent = clock(Date.now() - timer.start);
+  if (el) el.textContent = timerText();
 }
 setInterval(tickTimer, 1000);
 
-function startTimer(regionId, action) {
-  saveTimer({ region: regionId, action: action.id, start: Date.now() });
+// length: minutes to count down from. Left out, the timer counts up until stopped.
+function startTimer(regionId, action, length = 0) {
+  saveTimer({ region: regionId, action: action.id, start: Date.now(), ...(length ? { length } : {}) });
+  if (length) openAudio();
   closeDialog();
   render();
+  keepAwake();
 }
 
 // Optional start and end times, for sessions logged late (a dead phone, a missed timer).
@@ -1565,7 +1698,24 @@ async function importBackup(file) {
 // ----- events -----
 
 const actions = {
+  quickToggle() {
+    quick.open = !quick.open;
+    quick.action = null;
+    render();
+  },
+  quickKind(el) {
+    quick.action = el.dataset.id;
+    render();
+  },
+  quickStart(el) {
+    if (timer) { toast('A timer is already running.'); return; }
+    const { region } = CONFIG.QUICK_SIT;
+    const action = findAction(CONFIG, region, quick.action);
+    quick.open = false;
+    startTimer(region, action, Number(el.dataset.minutes));
+  },
   go(el) {
+    quick.open = false;
     cursor = null;
     backdate = 0;
     if (CONFIG.GROUPS[el.dataset.to]) openFolds.clear();
@@ -1617,6 +1767,7 @@ const actions = {
     const { region, action } = timer;
     const minutes = Math.round((Date.now() - timer.start) / 60000);
     saveTimer(null);
+    letSleep();
     const min = (findAction(CONFIG, region, action) || {}).minMinutes || 1;
     if (minutes < min) {
       render();
@@ -1628,6 +1779,7 @@ const actions = {
   timerCancel() {
     openConfirm('Cancel timer?', 'The time so far will not be logged.', 'YES, CANCEL', () => {
       saveTimer(null);
+      letSleep();
       render();
     });
   },
@@ -1768,6 +1920,8 @@ document.addEventListener('change', event => {
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) return;
   if (!$('#modal').open) render();
+  tickTimer();
+  keepAwake();
   resync();
 });
 window.addEventListener('online', () => resync());
@@ -1775,6 +1929,7 @@ window.addEventListener('online', () => resync());
 document.addEventListener('touchstart', () => {}, { passive: true });
 
 render();
+tickTimer();
 startSync();
 
 if ('serviceWorker' in navigator) {

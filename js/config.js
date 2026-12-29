@@ -15,7 +15,7 @@ const SONG = {
 };
 
 export const CONFIG = {
-  VERSION: '1.17',
+  VERSION: '1.18',
   CHARACTER: 'YANCHI',
   // Player identity: app name (footer, backup file name, page title), home screen description,
   // and the prefix of every key this app keeps on the device (each player has their own).
@@ -46,6 +46,11 @@ export const CONFIG = {
   // Dark mode follows the phone's setting. The switch itself is class="auto-dark" on <html> in index.html,
   // so the first paint is already right; tools/build.py takes it out for a player without this line.
   AUTO_DARK: true,
+  // 'winter': the GBA-style look in css/winter.css, with the mountain scene and the home screen laid out for it.
+  // The switch is class="winter" on <html> in index.html; tools/build.py takes it out for a player without this line.
+  THEME: 'winter',
+  // The big MEDITATE button on the home screen (winter only). actions: what it offers. minutes: timer lengths.
+  QUICK_SIT: { region: 'spirit', label: 'MEDITATE', actions: ['guided', 'unguided'], minutes: [5, 10, 15, 20, 30] },
 
   // Home screen nudge when unsaved entries have gone this long without a backup.
   BACKUP_NUDGE_DAYS: 7,

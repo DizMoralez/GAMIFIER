@@ -1,5 +1,29 @@
 // Tiny pixel icons for statuses and the shield. Rows of palette letters, drawn as SVG rects.
 const ICONS = {
+  coin: {
+    pal: { k: '#3b2416', y: '#f4c430', h: '#fff2a8' },
+    rows: ['....kkkk....', '..kkyyyykk..', '.kyyyhhyyyk.', '.kyhhkkyyyk.', 'kyyhkyykyyyk', 'kyyhkyyyyyyk', 'kyyhkyyyyyyk', 'kyyhkyykyyyk', '.kyyykkyyyk.', '.kyyyyyyyyk.', '..kkyyyykk..', '....kkkk....'],
+  },
+  sword: {
+    pal: { k: '#1a1420', w: '#ffffff', y: '#f4c430', b: '#b06a34' },
+    rows: ['.........kk.', '........kwwk', '.......kwwk.', '......kwwk..', '.....kwwk...', '.k..kwwk....', '.kkkwwk.....', '..kyyk......', '..kyyk......', '.kbkkyk.....', 'kbk..k......', 'kk..........'],
+  },
+  scroll: {
+    pal: { k: '#1a1420', c: '#f6e7bd' },
+    rows: ['..kkkkkkkk..', '.kccccccccck', '.kckkkkkkck.', '..kccccccck.', '..kckkkkcck.', '..kccccccck.', '..kckkkkkck.', '.kccccccccck', '.kkkkkkkkkk.'],
+  },
+  hourglass: {
+    pal: { k: '#1a1420', g: '#aeb6c8', w: '#ffffff', s: '#e8b84a' },
+    rows: ['.kkkkkkkk.', '.kggggggk.', '..kwssswk.', '...kwswk..', '....ksk...', '...kwswk..', '..kwwswwk.', '.kggggggk.', '.kkkkkkkk.'],
+  },
+  chest: {
+    pal: { k: '#1a1420', b: '#b06a34', g: '#f4c430' },
+    rows: ['..kkkkkkkk..', '.kbbbggbbbk.', 'kbbbbggbbbbk', 'kkkkkggkkkkk', 'kbbbkggkbbbk', 'kbbbbkkbbbbk', 'kbbbbbbbbbbk', 'kkkkkkkkkkkk'],
+  },
+  gear: {
+    pal: { k: '#1a1420', g: '#d6dae8' },
+    rows: ['....kk....', '..k.gg.k..', '..kggggk..', '.kggkkggk.', 'kggk..kggk', 'kggk..kggk', '.kggkkggk.', '..kggggk..', '..k.gg.k..', '....kk....'],
+  },
   lotus: {
     pal: { k: '#4a1230', h: '#ffb3cb', p: '#ff6f9c', d: '#c93a72', g: '#4fae5a', e: '#1f6b4a' },
     rows: [
