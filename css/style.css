@@ -20,10 +20,62 @@
   --track: #333333;
   --fog: #c9c9c9;
   --fog-ink: #7c7c7c;
+  --line: #262626;        /* box and button borders */
+  --shadow: #262626;      /* under white text */
+  --rule: #dcdcdc;        /* dividers */
+  --rule-soft: #d4d4d2;
+  --press: #e6e6e3;       /* pressed rows and buttons */
+  --press-mid: #e0e0dd;
+  --press-hard: #dcdcdc;
+  --empty: #e4e4e2;       /* unfilled days, pips and chips */
+  --fog-2: #d4d4d4;
+  --rest: #d4d4d2;
+  --rest-2: #ececea;
+  --field: #fff;          /* inputs and dropdowns */
+  --past: #fff7e8;
+  --current: #f1eaf9;
+  --error: #a32020;
+  --hp-empty: #d9d6e2;
+  --shine: #fff;
   --title: 'Press Start 2P', ui-monospace, Menlo, monospace;
   --body: 'Pixelify Sans', ui-monospace, Menlo, monospace;
   --c: var(--ink);
 }
+/* Dark mode follows the phone. Only a page with class="auto-dark" on <html> has it (CONFIG.AUTO_DARK). */
+.auto-dark { color-scheme: light dark; }
+@media (prefers-color-scheme: dark) {
+  .auto-dark {
+    --bg: #101014;
+    --bg-deep: #08080a;
+    --box: #1f1f26;
+    --box-line: #3b3a46;
+    --ink: #eeeeea;
+    --ink-soft: #a9a8b3;
+    --track: #0b0b0e;
+    --fog: #26262d;
+    --fog-ink: #85848f;
+    --line: #6f6d7c;
+    --shadow: #000;
+    --rule: #34333d;
+    --rule-soft: #3b3a46;
+    --press: #2c2b35;
+    --press-mid: #33323d;
+    --press-hard: #3b3a46;
+    --empty: #2c2b35;
+    --fog-2: #2d2d35;
+    --rest: #2c2b35;
+    --rest-2: #24242b;
+    --field: #15151a;
+    --past: #2e2820;
+    --current: #2e2739;
+    --error: #ff8a80;
+    --hp-empty: #38363f;
+    --shine: rgba(255, 255, 255, .28);
+  }
+}
+/* On a region colour the ink stays dark, whatever the mode. */
+.card-band, .day.done, .pip.done, .reward-line:not(.pending), .quest-count.clear, .status-line, .tag.status, .rep-pip.done,
+.song-part.done, .part-chip.done, .sleep-btn:active { --ink: #262626; --ink-soft: #5e5e5e; --line: #262626; color: var(--ink); }
 /* Region colours ([data-region] -> --c) come from CONFIG.COLORS, see js/app.js. */
 
 * { box-sizing: border-box; margin: 0; padding: 0; }
@@ -58,7 +110,7 @@ input { font: inherit; }
 /* Pokemon-style menu box: dark outer border with a thin inner line */
 .box {
   background: var(--box);
-  border: 4px solid var(--ink);
+  border: 4px solid var(--line);
   border-radius: 8px;
   box-shadow: inset 0 0 0 2px var(--box), inset 0 0 0 4px var(--box-line), 0 3px 0 var(--bg-deep);
   padding: 14px;
@@ -94,8 +146,8 @@ input { font: inherit; }
 
 /* Stacked menu inside one box, like a game's start menu */
 .menu { padding: 6px; }
-.menu > * + * { border-top: 2px solid #dcdcdc; }
-.pick:active { background: #e6e6e3; }
+.menu > * + * { border-top: 2px solid var(--rule); }
+.pick:active { background: var(--press); }
 
 /* Backup nudge */
 .nudge .pick-sub { font: 400 10px/1.6 var(--title); }
@@ -103,7 +155,7 @@ input { font: inherit; }
 /* Hero */
 /* The portrait sits on the bottom edge of the box, like a character select card. */
 .hero { display: flex; align-items: flex-end; gap: 14px; padding-bottom: 0; overflow: hidden; }
-.hero > svg { width: 128px; height: auto; aspect-ratio: 1; flex: none; display: block; }
+.hero > :is(svg, img) { width: 128px; height: auto; aspect-ratio: 1; flex: none; display: block; }
 .hero-info { align-self: center; display: flex; flex-direction: column; gap: 10px; min-width: 0; padding-bottom: 10px; }
 .hero-name { font: 400 18px/1.3 var(--title); }
 .hero-rank { margin-top: -4px; font: 400 10px/1.4 var(--title); color: var(--ink-soft); }
@@ -118,7 +170,7 @@ input { font: inherit; }
   gap: 8px;
   padding: 10px 12px;
   background: var(--c);
-  border-bottom: 3px solid var(--ink);
+  border-bottom: 3px solid var(--line);
 }
 .card-name { flex: 1; font: 400 13px/1.3 var(--title); }
 .card-level { font: 400 12px/1.3 var(--title); }
@@ -130,7 +182,7 @@ input { font: inherit; }
   margin: 8px 0 6px;
   padding: 2px;
   background: var(--track);
-  border: 2px solid var(--ink);
+  border: 2px solid var(--line);
   border-radius: 3px;
 }
 .bar-fill {
@@ -152,7 +204,7 @@ input { font: inherit; }
 .pick:disabled, .fogged {
   cursor: default;
   color: var(--fog-ink);
-  background: repeating-linear-gradient(135deg, var(--fog) 0 6px, #d4d4d4 6px 12px);
+  background: repeating-linear-gradient(135deg, var(--fog) 0 6px, var(--fog-2) 6px 12px);
 }
 .fogged .pick-label { font-weight: 400; }
 .fog-tag { flex: none; font: 400 8px/1 var(--title); }
@@ -168,7 +220,7 @@ input { font: inherit; }
   place-items: center;
   aspect-ratio: 1;
   font: 400 10px/1 var(--title);
-  background: #e4e4e2;
+  background: var(--empty);
   border: 2px solid var(--box-line);
   border-radius: 3px;
   color: var(--ink-soft);
@@ -179,27 +231,27 @@ input { font: inherit; }
   padding: 10px;
   font-weight: 600;
   background: var(--c);
-  border: 3px solid var(--ink);
+  border: 3px solid var(--line);
   border-radius: 4px;
   box-shadow: 0 0 14px var(--c);
 }
 
 /* History */
 .entry { display: flex; align-items: center; gap: 10px; padding: 10px 6px 10px 12px; border-left: 6px solid var(--c); }
-.entry + .entry { border-top: 2px solid #dcdcdc; }
+.entry + .entry { border-top: 2px solid var(--rule); }
 .entry-main { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .entry-label { font-weight: 600; }
 .entry-xp { flex: none; font: 400 10px/1 var(--title); }
-.entry-del { flex: none; width: 56px; min-height: 44px; font: 400 9px/1 var(--title); border: 3px solid var(--ink); border-radius: 4px; background: var(--box); }
-.entry-del:active { background: #dcdcdc; }
+.entry-del { flex: none; width: 56px; min-height: 44px; font: 400 9px/1 var(--title); border: 3px solid var(--line); border-radius: 4px; background: var(--box); }
+.entry-del:active { background: var(--press-hard); }
 .history { padding: 6px; }
 
 /* Vault */
 .reward { display: flex; flex-direction: column; gap: 8px; }
 .reward-title { font-weight: 600; font-size: 21px; }
-.reward.locked { background: repeating-linear-gradient(135deg, var(--fog) 0 6px, #d4d4d4 6px 12px); color: var(--fog-ink); }
+.reward.locked { background: repeating-linear-gradient(135deg, var(--fog) 0 6px, var(--fog-2) 6px 12px); color: var(--fog-ink); }
 .reward.locked .dim { color: var(--fog-ink); }
-.reward.unlocked { box-shadow: inset 0 0 0 2px var(--box), inset 0 0 0 4px var(--box-line), 0 0 18px #fff; }
+.reward.unlocked { box-shadow: inset 0 0 0 2px var(--box), inset 0 0 0 4px var(--box-line), 0 0 18px var(--shine); }
 .tag { align-self: flex-start; font: 400 9px/1 var(--title); padding: 6px 8px; border: 2px solid currentColor; border-radius: 3px; }
 
 /* Buttons in dialogs, settings and vault */
@@ -211,12 +263,12 @@ input { font: inherit; }
   min-height: 54px;
   padding: 8px 12px;
   background: var(--box);
-  border: 3px solid var(--ink);
+  border: 3px solid var(--line);
   border-radius: 6px;
   font: 400 11px/1.5 var(--title);
   text-align: left;
 }
-.action:active { background: #e0e0dd; }
+.action:active { background: var(--press-mid); }
 .action .arrow { width: 8px; height: 12px; }
 .stack { display: flex; flex-direction: column; gap: 8px; }
 
@@ -227,7 +279,7 @@ dialog {
   margin: calc(20px + env(safe-area-inset-top)) auto auto;
   color: var(--ink);
   background: var(--box);
-  border: 4px solid var(--ink);
+  border: 4px solid var(--line);
   border-radius: 8px;
   padding: 16px;
   box-shadow: inset 0 0 0 2px var(--box), inset 0 0 0 4px var(--box-line);
@@ -241,14 +293,14 @@ dialog input {
   margin-top: 4px;
   padding: 10px;
   font-size: 18px; /* 16px or more stops iOS zooming on focus */
-  background: #fff;
-  border: 3px solid var(--ink);
+  background: var(--field);
+  border: 3px solid var(--line);
   border-radius: 4px;
   -webkit-appearance: none;
   appearance: none;
 }
 dialog input:focus { outline: 2px solid var(--ink); outline-offset: 1px; }
-.error { color: #a32020; font-weight: 600; }
+.error { color: var(--error); font-weight: 600; }
 .error:empty { display: none; }
 
 /* Toast */
@@ -260,7 +312,7 @@ dialog input:focus { outline: 2px solid var(--ink); outline-offset: 1px; }
   width: min(calc(100vw - 28px), 452px);
   padding: 12px 14px;
   background: var(--box);
-  border: 4px solid var(--ink);
+  border: 4px solid var(--line);
   border-radius: 8px;
   display: flex;
   align-items: center;
@@ -279,11 +331,11 @@ dialog input:focus { outline: 2px solid var(--ink); outline-offset: 1px; }
   padding: 0 12px;
   font: 400 10px/1 var(--title);
   background: var(--box);
-  border: 3px solid var(--ink);
+  border: 3px solid var(--line);
   border-radius: 4px;
   pointer-events: auto;
 }
-.toast-undo:active { background: #dcdcdc; }
+.toast-undo:active { background: var(--press-hard); }
 
 /* Level up */
 #levelup {
@@ -302,10 +354,10 @@ dialog input:focus { outline: 2px solid var(--ink); outline-offset: 1px; }
 .levelup-title {
   font: 400 26px/1.3 var(--title);
   color: #fff;
-  text-shadow: 0 0 14px var(--c), 0 0 30px var(--c), 3px 3px 0 var(--ink);
+  text-shadow: 0 0 14px var(--c), 0 0 30px var(--c), 3px 3px 0 var(--shadow);
   animation: levelup-pulse 1s steps(4) infinite alternate;
 }
-.levelup-sub { font: 400 13px/1.6 var(--title); color: #fff; text-shadow: 2px 2px 0 var(--ink); }
+.levelup-sub { font: 400 13px/1.6 var(--title); color: #fff; text-shadow: 2px 2px 0 var(--shadow); }
 .levelup-hint { color: #eee; }
 @keyframes levelup-in { from { opacity: 0; transform: scale(.7); } }
 @keyframes levelup-pulse { to { transform: scale(1.08); } }
@@ -322,28 +374,28 @@ dialog input:focus { outline: 2px solid var(--ink); outline-offset: 1px; }
 .quest-row .arrow { margin-top: 2px; }
 .quest-row-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
 .quest-count { flex: none; }
-.quest-count.clear { padding: 2px 6px; background: var(--c); border: 2px solid var(--ink); border-radius: 3px; }
+.quest-count.clear { padding: 2px 6px; background: var(--c); border: 2px solid var(--line); border-radius: 3px; }
 .pips { display: flex; gap: 4px; margin-top: 7px; }
-.pip { flex: 1; max-width: 26px; height: 10px; background: #e4e4e2; border: 2px solid var(--box-line); border-radius: 2px; }
+.pip { flex: 1; max-width: 26px; height: 10px; background: var(--empty); border: 2px solid var(--box-line); border-radius: 2px; }
 .pip.done { background: var(--c); border-color: var(--ink); box-shadow: 0 0 6px var(--c); }
 
 /* Mastery: skills shown right away */
 .skill-rows { display: flex; flex-direction: column; gap: 12px; }
 .skill-row { display: block; }
-.skill-row + .skill-row { padding-top: 10px; border-top: 2px dashed #d4d4d2; }
+.skill-row + .skill-row { padding-top: 10px; border-top: 2px dashed var(--rule-soft); }
 .skill-row-head { display: flex; justify-content: space-between; align-items: baseline; }
 .skill-row-name { font: 400 11px/1.4 var(--title); }
 .skill-row-lv { font: 400 11px/1.4 var(--title); }
 .skill-bar { display: block; margin: 6px 0 4px; height: 14px; }
-.card-actions { display: block; padding: 0 6px 6px; border-top: 3px solid var(--ink); }
-.card-actions > .pick + .pick { border-top: 2px solid #dcdcdc; }
+.card-actions { display: block; padding: 0 6px 6px; border-top: 3px solid var(--line); }
+.card-actions > .pick + .pick { border-top: 2px solid var(--rule); }
 .skill-card .card-skill { display: none; }
 .group-head { border-left: 10px solid var(--c); }
 .locked-line { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 12px 14px; }
 .locked-line .pick-label { font-weight: 400; }
 
 /* Settings */
-.version { text-align: center; color: #e8e8e6; text-shadow: 1px 1px 0 var(--ink); }
+.version { text-align: center; color: #e8e8e6; text-shadow: 1px 1px 0 var(--shadow); }
 
 /* Timer */
 .timer { text-align: center; }
@@ -361,7 +413,7 @@ dialog input:focus { outline: 2px solid var(--ink); outline-offset: 1px; }
 .when-row { display: flex; align-items: center; gap: 8px; }
 .when-label { font-weight: 600; margin-right: auto; }
 .when-colon { font-weight: 600; }
-dialog select { flex: none; width: 5.2em; min-height: 44px; padding: 6px 8px; font: 400 18px var(--body); color: var(--ink); background: #fff; border: 3px solid var(--ink); border-radius: 4px; }
+dialog select { flex: none; width: 5.2em; min-height: 44px; padding: 6px 8px; font: 400 18px var(--body); color: var(--ink); background: var(--field); border: 3px solid var(--line); border-radius: 4px; }
 
 /* Folded skill cards on the Mastery screen */
 .fold { display: block; width: 100%; text-align: left; padding: 0; }
@@ -369,35 +421,35 @@ dialog select { flex: none; width: 5.2em; min-height: 44px; padding: 6px 8px; fo
 .fold[aria-expanded='true'] .card-band::after { content: '-'; }
 /* Scholars roster */
 .roster-row { display: flex; align-items: center; gap: 10px; padding: 10px 6px 10px 12px; border-left: 6px solid var(--c); }
-.roster-row + .roster-row { border-top: 2px solid #dcdcdc; }
+.roster-row + .roster-row { border-top: 2px solid var(--rule); }
 .roster-name { flex: 1; font-weight: 600; font-size: 20px; overflow-wrap: anywhere; }
 
 /* 1.11: streaks, shields, statuses, meditation picker */
-.day.rest { background: repeating-linear-gradient(135deg, #d4d4d2 0 3px, #ececea 3px 6px); border-style: dashed; color: var(--ink-soft); }
+.day.rest { background: repeating-linear-gradient(135deg, var(--rest) 0 3px, var(--rest-2) 3px 6px); border-style: dashed; color: var(--ink-soft); }
 .icon { flex: none; display: inline-block; vertical-align: -3px; image-rendering: pixelated; }
 .icon.dim { filter: grayscale(1); opacity: .45; }
 .shield-line { display: flex; align-items: center; gap: 8px; }
-.status-line { display: flex; align-items: center; gap: 10px; padding: 10px; font: 400 11px/1.4 var(--title); background: var(--c); border: 3px solid var(--ink); border-radius: 4px; box-shadow: 0 0 14px var(--c); }
+.status-line { display: flex; align-items: center; gap: 10px; padding: 10px; font: 400 11px/1.4 var(--title); background: var(--c); border: 3px solid var(--line); border-radius: 4px; box-shadow: 0 0 14px var(--c); }
 .tag.status { display: inline-flex; align-items: center; gap: 6px; padding: 5px 8px 5px 6px; color: var(--ink); background: var(--c); border-color: var(--ink); }
-.reward-line.pending { color: var(--ink-soft); background: #e4e4e2; border-color: var(--box-line); box-shadow: none; }
+.reward-line.pending { color: var(--ink-soft); background: var(--empty); border-color: var(--box-line); box-shadow: none; }
 .choice { justify-content: flex-start; }
 .choice-xp { margin-left: auto; }
 
 /* Log for a past day */
 .daypick label { display: flex; align-items: center; justify-content: space-between; gap: 10px; font: 400 11px/1.4 var(--title); }
-.daypick select { flex: 1; max-width: 62%; min-height: 44px; padding: 6px 8px; font: 400 18px var(--body); color: var(--ink); background: #fff; border: 3px solid var(--ink); border-radius: 4px; }
-.daypick.past { border-color: var(--c, var(--ink)); background: #fff7e8; }
+.daypick select { flex: 1; max-width: 62%; min-height: 44px; padding: 6px 8px; font: 400 18px var(--body); color: var(--ink); background: var(--field); border: 3px solid var(--line); border-radius: 4px; }
+.daypick.past { border-color: var(--c, var(--ink)); background: var(--past); }
 .daypick .dim { margin-top: 8px; }
 
 /* Idea pipeline (TikTok Studio) */
 .ideas { display: flex; flex-direction: column; gap: 10px; }
 .idea-list { display: flex; flex-direction: column; }
 .idea-row { display: flex; align-items: center; gap: 10px; padding: 8px 6px 8px 12px; border-left: 6px solid var(--c); }
-.idea-row + .idea-row { border-top: 2px solid #dcdcdc; }
-.idea-row.current { background: #f1eaf9; }
+.idea-row + .idea-row { border-top: 2px solid var(--rule); }
+.idea-row.current { background: var(--current); }
 .idea-row.current .entry-label::before { content: '> '; font-family: var(--title); font-size: 11px; }
 .rep { flex: none; display: flex; gap: 4px; }
-.rep-pip { display: grid; place-items: center; width: 24px; height: 24px; font: 400 9px/1 var(--title); color: var(--ink-soft); background: #e4e4e2; border: 2px solid var(--box-line); border-radius: 3px; }
+.rep-pip { display: grid; place-items: center; width: 24px; height: 24px; font: 400 9px/1 var(--title); color: var(--ink-soft); background: var(--empty); border: 2px solid var(--box-line); border-radius: 3px; }
 .rep-pip.done { color: var(--ink); background: var(--c); border-color: var(--ink); box-shadow: 0 0 6px var(--c); }
 
 /* Reward cards (pixel art) in the Vault and the GEAR row of a skill drop-down */
@@ -411,19 +463,19 @@ dialog select { flex: none; width: 5.2em; min-height: 44px; padding: 6px 8px; fo
 
 /* 1.15: song parts, studio session, sanity */
 .song-parts { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 6px; }
-.song-part { display: flex; align-items: center; justify-content: space-between; gap: 6px; min-height: 44px; padding: 8px 10px; border: 3px solid var(--ink); border-radius: 4px; background: var(--box); color: var(--ink); font: 400 10px/1.3 var(--title); }
-.song-part.open:active { background: #e0e0dd; }
+.song-part { display: flex; align-items: center; justify-content: space-between; gap: 6px; min-height: 44px; padding: 8px 10px; border: 3px solid var(--line); border-radius: 4px; background: var(--box); color: var(--ink); font: 400 10px/1.3 var(--title); }
+.song-part.open:active { background: var(--press-mid); }
 .song-part.done { background: var(--c); cursor: default; }
-.song-part.locked { color: var(--fog-ink); border-color: var(--box-line); cursor: default; background: repeating-linear-gradient(135deg, var(--fog) 0 6px, #d4d4d4 6px 12px); }
+.song-part.locked { color: var(--fog-ink); border-color: var(--box-line); cursor: default; background: repeating-linear-gradient(135deg, var(--fog) 0 6px, var(--fog-2) 6px 12px); }
 .tag-row { display: grid; grid-template-columns: repeat(2, 1fr); gap: 6px; }
-.tag-btn, .sleep-btn { min-height: 46px; border: 3px solid var(--ink); border-radius: 4px; background: var(--box); font: 400 11px/1 var(--title); }
+.tag-btn, .sleep-btn { min-height: 46px; border: 3px solid var(--line); border-radius: 4px; background: var(--box); font: 400 11px/1 var(--title); }
 .tag-btn[aria-pressed='true'] { color: var(--box); background: var(--ink); }
-.sleep-btn:active { background: var(--c, #e0e0dd); }
+.sleep-btn:active { background: var(--c, var(--press-mid)); }
 .sleep-row { display: grid; grid-template-columns: repeat(7, 1fr); gap: 5px; }
 /* Health bar: green, yellow or red, with pixel-stepped ends. --s is one step. */
 .hp, .hp-in { --s: 2px; clip-path: polygon(0 calc(var(--s)*3), var(--s) calc(var(--s)*3), var(--s) var(--s), calc(var(--s)*3) var(--s), calc(var(--s)*3) 0, calc(100% - var(--s)*3) 0, calc(100% - var(--s)*3) var(--s), calc(100% - var(--s)) var(--s), calc(100% - var(--s)) calc(var(--s)*3), 100% calc(var(--s)*3), 100% calc(100% - var(--s)*3), calc(100% - var(--s)) calc(100% - var(--s)*3), calc(100% - var(--s)) calc(100% - var(--s)), calc(100% - var(--s)*3) calc(100% - var(--s)), calc(100% - var(--s)*3) 100%, calc(var(--s)*3) 100%, calc(var(--s)*3) calc(100% - var(--s)), var(--s) calc(100% - var(--s)), var(--s) calc(100% - var(--s)*3), 0 calc(100% - var(--s)*3)); }
-.hp { flex: 1; height: 16px; padding: 2px; background: var(--ink); }
-.hp-in { --s: 1px; position: relative; height: 100%; background: #d9d6e2; }
+.hp { flex: 1; height: 16px; padding: 2px; background: var(--line); }
+.hp-in { --s: 1px; position: relative; height: 100%; background: var(--hp-empty); }
 .hp-in::after { content: ''; position: absolute; left: 6px; right: 8px; top: 2px; height: 2px; background: #fff; opacity: .7; }
 .hp-fill { height: 100%; transition: width .5s steps(10); }
 .hp.good .hp-fill { background: #46c255; }
@@ -438,7 +490,7 @@ dialog select { flex: none; width: 5.2em; min-height: 44px; padding: 6px 8px; fo
 .tag.status .icon-lotus { margin: -3px 0; }
 .status-line .icon-lotus { margin: 0 4px; }
 .part-chips { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 7px; }
-.part-chip { padding: 4px 5px; font: 400 8px/1 var(--title); color: var(--ink-soft); background: #e4e4e2; border: 2px solid var(--box-line); border-radius: 2px; }
+.part-chip { padding: 4px 5px; font: 400 8px/1 var(--title); color: var(--ink-soft); background: var(--empty); border: 2px solid var(--box-line); border-radius: 2px; }
 .part-chip.done { color: var(--ink); background: var(--c); border-color: var(--ink); }
 .part-chip.open { color: var(--ink); background: var(--box); border-color: var(--ink); }
 dialog #song { display: block; width: 100%; margin-top: 4px; }

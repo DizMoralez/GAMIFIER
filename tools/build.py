@@ -13,7 +13,7 @@ PLAYERS = {
     'mariam': {'config': 'players/mariam/config.js', 'sprite': 'players/mariam/sprite.js',
                'manifest': 'players/mariam/manifest.json', 'icons': 'players/mariam/icons'},
 }
-CORE = ['js/engine.js', 'js/storage.js', 'js/icons.js', 'js/sync.js', 'js/app.js']
+CORE = ['js/engine.js', 'js/storage.js', 'js/icons.js', 'js/sync.js', 'js/weather.js', 'js/app.js']
 
 
 def config_value(src, key):
@@ -23,7 +23,7 @@ def config_value(src, key):
 
 def inline_html(player):
     p = PLAYERS[player]
-    order = ['shared/band.js', p['config'], CORE[0], CORE[1], p['sprite'], CORE[2], CORE[3], CORE[4]]
+    order = ['shared/band.js', p['config'], CORE[0], CORE[1], p['sprite'], *CORE[2:]]
     parts = []
     for path in order:
         src = (ROOT / path).read_text()
@@ -37,6 +37,14 @@ def inline_html(player):
     html = html.replace('<title>GAMIFIER</title>', f'<title>{name}</title>')
     html = html.replace('content="GAMIFIER"', f'content="{name}"')
     html = html.replace('''content="YANCHI's real-life RPG habit logger"''', f'content="{desc}"')
+    winter = bool(re.search(r"^  THEME: 'winter',$", cfg, re.M))
+    if not winter:
+        html = html.replace(' winter">', '">').replace('<link rel="stylesheet" href="css/winter.css">\n', '')
+        html = html.replace('#4f9fe0', '#7a7a7a').replace('#070b22', '#101014')
+    if not re.search(r'^  AUTO_DARK: true,$', cfg, re.M):
+        html = html.replace('class="auto-dark winter"', 'class="winter"').replace(' class="auto-dark"', '')
+        html = re.sub(r'<meta name="theme-color"[^>]*dark\)">\n', '', html)
+        html = html.replace(' media="(prefers-color-scheme: light)"', '')
     # The stylesheet and fonts go inside the page too: some viewers (Claude artifacts on older iOS) load the
     # page but not the files next to it, which left the app unstyled.
     css = (ROOT / 'css' / 'style.css').read_text()
@@ -46,6 +54,16 @@ def inline_html(player):
     assert '../fonts/' not in css
     html = re.sub(r'<link rel="preload" href="fonts/[^"]+" as="font"[^>]*>\n', '', html)
     html = html.replace('<link rel="stylesheet" href="css/style.css">', '<style>\n' + css + '</style>')
+    if winter:
+        extra = (ROOT / 'css' / 'winter.css').read_text()
+        for path, mime in (('fonts/silkscreen.woff2', 'font/woff2'), ('img/winter-day.png', 'image/png'), ('img/winter-dusk.png', 'image/png'), ('img/winter-night.png', 'image/png')):
+            data = base64.b64encode((ROOT / path).read_bytes()).decode()
+            extra = extra.replace(f"url('../{path}')", f'url(data:{mime};base64,{data})')
+        assert "url('../" not in extra
+        html = html.replace('<link rel="stylesheet" href="css/winter.css">', '<style>\n' + extra + '</style>')
+    if 'img/portrait.png' in js:
+        data = base64.b64encode((ROOT / 'img' / 'portrait.png').read_bytes()).decode()
+        js = js.replace('src="img/portrait.png"', f'src="data:image/png;base64,{data}"')
     return html.replace('<script type="module" src="js/app.js"></script>',
                         '<script>\n' + js.replace('</script', '<\\/script') + '\n</script>')
 

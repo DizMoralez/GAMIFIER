@@ -10,6 +10,7 @@ import { CONFIG as M } from '../players/mariam/config.js';
 import { spriteSvg as mariamPortrait } from '../players/mariam/sprite.js';
 import { createStore, parseBackup, toBackupJson } from '../js/storage.js';
 import { readSyncConfig } from '../js/sync.js';
+import { skyPhase, weatherKind, weatherLine } from '../js/weather.js';
 
 const tests = [];
 const test = (name, fn) => tests.push([name, fn]);
@@ -819,6 +820,19 @@ test('backup keeps the studio, song part and sanity fields', () => {
   const back = parseBackup(toBackupJson({ version: 1, log, claimed: {} })).log;
   const keys = o => JSON.stringify(Object.entries(o).sort());
   eq(back.map(keys), log.map(keys));
+});
+
+test('the sky follows the sun over Almaty, whatever the time zone', () => {
+  const here = CONFIG.WEATHER;
+  const utc = (month, day, h, m = 0) => Date.UTC(2026, month - 1, day, h, m);
+  eq([utc(12, 29, 7), utc(12, 29, 11, 25), utc(12, 29, 13), utc(12, 29, 20), utc(12, 30, 2, 20)].map(t => skyPhase(t, here)), ['day', 'dusk', 'night', 'night', 'dusk']);
+  eq([utc(6, 21, 13), utc(6, 21, 14, 40), utc(6, 21, 19)].map(t => skyPhase(t, here)), ['day', 'dusk', 'night']);
+});
+
+test('weather codes map to what the app draws and says', () => {
+  eq([0, 2, 3, 45, 61, 80, 73, 86, 95, 1234].map(weatherKind), ['clear', 'cloudy', 'overcast', 'fog', 'rain', 'rain', 'snow', 'snow', 'storm', 'cloudy']);
+  eq(weatherLine('Almaty', { code: 73, temp: -4 }, 'day'), 'It is snowing in Almaty. -4°');
+  eq(weatherLine('Almaty', { code: 0, temp: 1 }, 'night'), 'The stars are out in Almaty. 1°');
 });
 
 export function runTests() {

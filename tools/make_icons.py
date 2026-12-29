@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Draws the app icons from a player's portrait. Run from anywhere:
-python3 tools/make_icons.py            YANCHI, from js/sprite.js, into icons/
+python3 tools/make_icons.py            YANCHI, from tools/icon-portrait.js, into icons/
 python3 tools/make_icons.py mariam     MARIAM, from players/mariam/portrait.svg (read, never changed), into players/mariam/icons/"""
 import re
 import sys
@@ -61,7 +61,7 @@ def main():
         for size, scale in SIZES.items():
             (out / f'icon-{size}.png').write_bytes(render(rows, colors, size, scale))
         return
-    source = (ROOT / 'js' / 'sprite.js').read_text()
+    source = (ROOT / 'tools' / 'icon-portrait.js').read_text()
     rows = re.findall(r"^  '([.a-zA-Z]+)',$", source, re.M)
     colors = dict(re.findall(r"^  (\w): '#([0-9a-f]{6})',", source, re.M))
     assert rows and len({len(r) for r in rows}) == 1, 'sprite rows must be the same length'

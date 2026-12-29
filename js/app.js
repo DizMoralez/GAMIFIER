@@ -7,6 +7,7 @@ import { createStore, parseBackup, toBackupJson } from './storage.js';
 import { spriteSvg } from './sprite.js';
 import { iconSvg } from './icons.js';
 import { readSyncConfig, sheetDb } from './sync.js';
+import { fetchWeather, skyPhase, weatherHeavy, weatherKind, weatherLine } from './weather.js';
 
 // Every key this app keeps on the device starts with the player's prefix, so two players' apps never collide.
 const KEY = name => `${CONFIG.STORAGE_PREFIX}.${name}`;
@@ -29,6 +30,8 @@ const esc = value => String(value).replace(/[&<>"']/g, c => (
 const fmt = n => n.toLocaleString('en-US');
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
 const ARROW = '<span class="arrow"></span>';
+const WINTER = CONFIG.THEME === 'winter';
+const snow = WINTER ? ' snow' : '';   // a cap of snow: only on Sanity and the two boxes in the scene
 // Pixelify's digits misread (5 looks like S), so numbers inside prose use the title font.
 const escDigits = value => esc(value).replace(/\d+/g, '<span class="digits">$&</span>');
 
@@ -62,7 +65,7 @@ function regionCardInner(id, stats) {
       <span class="card-stats">
         <span>${fmt(s.into)} / ${fmt(s.needed)} XP</span>
         ${hoursText(id)}
-        <span>${recentLabel}: ${s.recent}</span>
+        ${WINTER && region.cardStreak ? '' : `<span>${recentLabel}: ${s.recent}</span>`}
       </span>
     </span>`;
 }
@@ -79,6 +82,11 @@ function streakMark(id) {
   const { status } = CONFIG.STREAKS[id];
   return `<span class="streak-mark" aria-label="${info.run} days in a row${info.statusActive ? `, ${esc(status.name)}` : ''}">${iconSvg(status.icon, !info.statusActive)}${info.run}</span>`;
 }
+
+// The lotus stands for meditation: in colour while FLOW STATE is on, grey while it is not.
+const statusOn = id => streakInfo(data.log, CONFIG, id, Date.now()).statusActive;
+const lotus = size => iconSvg('lotus', !statusOn('spirit'), size);
+const shieldIcon = off => iconSvg(WINTER ? 'guard' : 'shield', off);
 
 // A home card without the small print.
 function leanCardInner(id, stats) {
@@ -185,9 +193,9 @@ function questOverview() {
       <span class="pick-main">
         <span class="quest-row-head">
           <span class="pick-label">${esc(q.title)}</span>
-          ${p.stages ? '' : `<span class="quest-count num${clear ? ' clear' : ''}">${clear && p.done === p.target ? 'CLEAR' : `${p.done}/${p.target}`}</span>`}
+          ${p.stages || (WINTER && !clear) ? '' : `<span class="quest-count num${clear ? ' clear' : ''}">${clear && p.done === p.target ? 'CLEAR' : `${p.done}/${p.target}`}</span>`}
         </span>
-        ${p.stages ? '' : `<span class="pick-sub">${escDigits(q.goal)}${q.type === 'streak' && p.streak ? ` · <span class="digits">${p.streak}</span> day streak` : ''}</span>`}
+        ${p.stages ? '' : `<span class="pick-sub">${escDigits(q.goal)}${!WINTER && q.type === 'streak' && p.streak ? ` · <span class="digits">${p.streak}</span> day streak` : ''}</span>`}
         ${p.stages ? `<span class="part-chips">${p.stages.flatMap(s => s.parts).map(part => `<span class="part-chip ${part.state}">${esc(part.label)}</span>`).join('')}</span>`
     : `<span class="pips" aria-hidden="true">${pips(p)}</span>`}
       </span>
@@ -211,6 +219,7 @@ function questLogView() {
     ${rows || '<section class="box"><p class="dim">No finished quests yet.</p></section>'}`;
 }
 
+const runText = info => `${info.run} ${info.run === 1 ? 'day' : 'days'}`;
 // Streak count, the row of days (rest days striped) and the shield, shared by quest and streak panels.
 function streakBody(info, label = 'Streak') {
   const cells = streakCells(info);
@@ -218,9 +227,9 @@ function streakBody(info, label = 'Streak') {
     `<span class="day${c.done ? ' done' : ''}${c.rest ? ' rest' : ''}${c.today ? ' today' : ''}"${c.rest ? ' title="Rest day"' : ''}>${c.letter}</span>`
   )).join('');
   const shield = info.shieldReady
-    ? `${iconSvg('shield')}<span>Rest day shield: ready</span>`
-    : `${iconSvg('shield', true)}<span>Shield back in ${info.shieldBackIn} ${info.shieldBackIn === 1 ? 'day' : 'days'}</span>`;
-  return `<p class="streak">${label}: ${info.run} ${info.run === 1 ? 'day' : 'days'}</p>
+    ? `${shieldIcon(false)}<span>Rest day shield: ready</span>`
+    : `${shieldIcon(true)}<span>Shield back in ${info.shieldBackIn} ${info.shieldBackIn === 1 ? 'day' : 'days'}</span>`;
+  return `${label ? `<p class="streak">${label}: ${runText(info)}</p>` : ''}
     <div class="week" style="grid-template-columns:repeat(${cells.length},1fr)" aria-label="${info.run} days in a row">${row}</div>
     <p class="dim num shield-line">${shield}</p>`;
 }
@@ -248,7 +257,7 @@ function questPanel(q) {
   const reward = q.rewardLine || 'Quest clear!';
   return `<section class="box quest" data-region="${questColor(q)}">
     <h2 class="title">QUEST: ${esc(q.title)}</h2>
-    ${p.stages ? '' : `<p class="dim">${escDigits(q.goal)}</p>`}
+    ${p.stages || (WINTER && q.type === 'roster') ? '' : `<p class="dim">${escDigits(q.goal)}</p>`}
     ${body}
     ${p.stages && !done ? '' : `<p class="reward-line${done ? '' : ' pending'}">${escDigits(reward)}</p>`}
   </section>`;
@@ -257,22 +266,23 @@ function questPanel(q) {
 // The category's streak, its shield and its status. Left out while a streak quest shows the same thing.
 function streakPanel(id, always = false) {
   const def = CONFIG.STREAKS[id];
-  if (!def || (!always && !def.carry && questFor(id).some(q => q.type === 'streak'))) return '';
+  if (!def || ((WINTER || !always) && !def.carry && questFor(id).some(q => q.type === 'streak'))) return '';
   const info = streakInfo(data.log, CONFIG, id, Date.now());
   const st = def.status;
+  const title = def.title || `${def.name} STREAK`;
   const status = !st ? '' : info.statusActive
-    ? `<p class="status-line">${iconSvg(st.icon, false, 3)}${esc(st.name)}</p>`
+    ? WINTER && title === st.name ? '' : `<p class="status-line">${iconSvg(st.icon, false, WINTER ? 2 : 3)}${esc(st.name)}</p>`
     : `<p class="dim">${escDigits(`${st.at} days in a row earns ${st.name}`)}</p>`;
   return `<section class="box quest" data-region="${esc(id)}">
-    <h2 class="title">${esc(def.title || `${def.name} STREAK`)}</h2>
-    ${streakBody(info)}
+    <h2 class="title">${esc(title)}${WINTER ? `: ${runText(info).toUpperCase()}` : ''}</h2>
+    ${streakBody(info, WINTER ? '' : 'Streak')}
     ${status}
   </section>`;
 }
 
 const statusChips = () => Object.entries(CONFIG.STREAKS)
   .filter(([id, def]) => def.status && streakInfo(data.log, CONFIG, id, Date.now()).statusActive)
-  .map(([id, def]) => `<span class="tag status" data-region="${esc(id)}">${iconSvg(def.status.icon)}${esc(def.status.name)}</span>`)
+  .map(([id, def]) => `<span class="tag status" data-region="${esc(id)}">${WINTER ? '' : iconSvg(def.status.icon)}${esc(def.status.name)}</span>`)
   .join('');
 
 // Sanity: one tap on the hours slept each morning. Afterwards it shows the bar, and EDIT sets it again.
@@ -281,7 +291,7 @@ function sanityPanel() {
   if (!def) return '';
   const s = sanityInfo(data.log, CONFIG, Date.now());
   if (!s) {
-    return `<section class="box sanity ask" data-region="sanity">
+    return `<section class="box sanity ask${snow}" data-region="sanity">
       <h2 class="title">HOURS SLEPT?</h2>
       <div class="sleep-row">${def.choices.map(c =>
     `<button class="sleep-btn" data-act="sleep" data-hours="${c.hours}" aria-label="${esc(c.label)} hours">${esc(c.label)}</button>`).join('')}</div>
@@ -289,7 +299,7 @@ function sanityPanel() {
     </section>`;
   }
   const mood = s.value <= def.danger ? 'danger' : s.value <= def.low ? 'low' : 'good';
-  return `<section class="box sanity" data-region="sanity">
+  return `<section class="box sanity${snow}" data-region="sanity">
     <h2 class="title">SANITY</h2>
     <div class="hp ${mood}" role="img" aria-label="${s.value} of 100"><div class="hp-in"><div class="hp-fill" style="width:${s.value}%"></div></div></div>
     <button class="sanity-link" data-act="sanityChange">EDIT</button>
@@ -306,7 +316,70 @@ const warmedToday = () => {
   return data.log.some(e => findAction(CONFIG, e.region, e.action)?.boost && gameDay(e.ts, CONFIG) === today);
 };
 
+// The big button on the winter home screen: MEDITATE drops down to the kind of sit, then a timer or a plain log.
+const quick = { open: false, action: null };
+
+function quickPanel() {
+  const def = CONFIG.QUICK_SIT;
+  if (!def) return '';
+  if (timer && timer.region === def.region && def.actions.includes(timer.action)) return timerBar();
+  const picked = def.actions.includes(quick.action) ? quick.action : null;
+  const kinds = !quick.open ? '' : `<div class="quick-row">${def.actions.map(id => {
+    const a = findAction(CONFIG, def.region, id);
+    return `<button class="pt quick-kind ${picked === id ? 'black' : ''}" data-act="quickKind" data-id="${id}"${picked ? ` aria-pressed="${picked === id}"` : ''}>
+      ${esc(a.label.replace(/ sesh$/i, '').toUpperCase())}<small>+${a.perHour / 60} XP/MIN</small></button>`;
+  }).join('')}</div>`;
+  const times = !quick.open || !picked ? '' : `<span class="quick-label">START A TIMER (MIN)</span>
+    <div class="quick-times">${def.minutes.map(m => `<button class="pt quick-time" data-act="quickStart" data-minutes="${m}">${m}</button>`).join('')}
+      <button class="pt quick-time" data-act="quickStart" data-minutes="0">OPEN</button></div>
+    <button class="pt quick-log" data-act="log" data-region-id="${def.region}" data-action="${picked}">LOG A SIT WITHOUT A TIMER</button>`;
+  return `<div class="quick" data-region="${def.region}">
+    <button class="pt teal quick-main" data-act="quickToggle" aria-expanded="${quick.open}">${lotus()}${esc(def.label)}</button>
+    ${kinds}${times}
+  </div>`;
+}
+
+const navLinks = () => [
+  { to: 'quests', label: 'Quest Log', short: 'QUESTS', icon: 'scroll' },
+  { to: 'history', label: 'History', short: 'HISTORY', icon: 'hourglass' },
+  ...(CONFIG.REWARDS.length ? [{ to: 'vault', label: 'Reward Vault', short: 'VAULT', icon: 'chest' }] : []),
+  { to: 'settings', label: 'Settings', short: 'SETUP', icon: 'gear' },
+];
+
+const TILE_ICONS = { fortune: () => iconSvg('coins'), spirit: () => lotus() };
+
+// Winter home: the character stands in the mountain scene, then sanity, the big button, quests, tiles and a dock.
+function winterHomeView(stats) {
+  const tiles = CONFIG.HOME.filter(id => !CONFIG.GROUPS[id]).map(id => {
+    const region = CONFIG.REGIONS[id];
+    const s = stats[id];
+    return `<button class="box pick tile" data-region="${id}" data-act="go" data-to="${id}" aria-label="Open ${esc(region.name)}">
+      ${TILE_ICONS[id] ? TILE_ICONS[id]() : ''}
+      <span class="tile-name">${esc(region.name)}</span>
+      <span class="tile-level">Lv ${s.level}${region.cardStreak && !questFor(id).some(q => q.type === 'streak') ? ` · ${runText(streakInfo(data.log, CONFIG, id, Date.now()))}` : ''}</span>
+      <span class="bar"><span class="bar-fill" data-bar="${id}" style="width:${(s.into / s.needed) * 100}%"></span></span>
+    </button>`;
+  }).join('');
+  const groups = CONFIG.HOME.filter(id => CONFIG.GROUPS[id]).map(id => `
+    <button class="box pick card home-card" data-region="${id}" data-act="go" data-to="${id}" aria-label="Open ${esc(CONFIG.GROUPS[id].name)}">
+      ${groupCardInner(id, stats).replace('<span class="card-name">', `${iconSvg('sword')}<span class="card-name">`)}
+    </button>`).join('');
+  return `
+    <section class="scene">${spriteSvg()}<div id="wx">${weatherSign()}</div><div class="box nametag snow"><h1 class="hero-name">${esc(CONFIG.CHARACTER)}</h1>
+      ${heroTitle() ? `<p class="hero-rank">${esc(heroTitle().toUpperCase())}</p>` : ''}
+      <div class="chips">${statusChips()}${warmedToday() ? '<span class="tag">WARMED +20%</span>' : ''}<span class="tag">TODAY +${fmt(todayXp())}</span></div></div></section>
+    ${backupNudge()}
+    ${sanityPanel()}
+    ${quickPanel()}
+    ${questOverview()}
+    <div class="tiles">${tiles}</div>
+    ${groups}
+    <nav class="dock">${navLinks().map(n => `<button class="pt" data-act="go" data-to="${n.to}" aria-label="${n.label}">${iconSvg(n.icon)}${n.short}</button>`).join('')}</nav>
+    <p class="version num" id="sync-line">${esc(CONFIG.APP_NAME)} v${esc(CONFIG.VERSION)} · ${syncLabel()}</p>`;
+}
+
 function homeView(_route, stats) {
+  if (WINTER) return winterHomeView(stats);
   const cards = CONFIG.HOME.map(id => `
     <button class="box pick card" data-region="${id}" data-act="go" data-to="${id}" aria-label="Open ${esc((CONFIG.GROUPS[id] || CONFIG.REGIONS[id]).name)}">
       ${CONFIG.GROUPS[id] ? groupCardInner(id, stats) : CONFIG.HOME_LEAN ? leanCardInner(id, stats) : regionCardInner(id, stats)}
@@ -350,7 +423,7 @@ const comboRate = c => c.writes.reduce((sum, w) => sum + findAction(CONFIG, w.re
 const comboPicks = id => {
   const list = combosFor(id);
   if (!list.length) return '';
-  return `<section class="box menu combos">${list.map(c => pick({
+  return `<section class="box menu combos"${WINTER ? ` data-region="${esc(id)}"` : ''}>${list.map(c => pick({
     key: `combo-${c.id}`,
     attrs: `data-act="combo" data-id="${esc(c.id)}"`,
     label: c.label,
@@ -405,21 +478,25 @@ function regionView(id, stats) {
   const loggable = region.actions.some(a => !a.hidden);
   const shown = region.actions.filter(a => !a.hidden);
   const sets = (region.sets || []).map(set => `<section class="box menu" data-region="${id}">
-      <h2 class="title set-head">${iconSvg(set.icon, false, 3)}${esc(set.label)}</h2>
+      <h2 class="title set-head">${set.icon === 'lotus' ? lotus() : iconSvg(set.icon)}${esc(set.label)}</h2>
       ${shown.filter(a => a.set === set.id).map(a => actionPick(id, a)).join('')}
     </section>`).join('');
+  // The streak quest and the streak panel say the same thing, so only one of them is on the screen, on top.
+  const quests = questFor(id);
+  const first = WINTER && region.cardStreak ? quests.filter(q => q.type === 'streak') : [];
   return `
     ${backButton()}
+    ${first.map(questPanel).join('')}
     ${region.cardStreak ? streakPanel(id, true) : ''}
     <section class="box card card-static" data-region="${id}">${regionCardInner(id, stats)}</section>
-    ${CONFIG.SANITY && CONFIG.SANITY.region === id ? sanityPanel() : ''}
+    ${!WINTER && CONFIG.SANITY && CONFIG.SANITY.region === id ? sanityPanel() : ''}
     ${loggable ? dayPicker() : ''}
     ${sets}
-    <section class="box menu">${id === CONFIG.ROSTER_REGION ? pick({
+    <section class="box menu"${WINTER ? ` data-region="${id}"` : ''}>${id === CONFIG.ROSTER_REGION ? pick({
       key: 'nav-scholars', attrs: 'data-act="go" data-to="scholars"', label: 'Scholars',
-      sub: 'Roster, recruit, remove', right: `<span class="pick-xp">${scholars().length}</span>` }) : ''}${shown.filter(a => !a.set).map(a => actionPick(id, a) + (a.idea ? workingOnPick(id) : '')).join('')}</section>
+      sub: 'Roster, recruit, remove', right: WINTER && quests.some(q => q.type === 'roster') ? '' : `<span class="pick-xp">${scholars().length}</span>` }) : ''}${shown.filter(a => !a.set).map(a => actionPick(id, a) + (a.idea ? workingOnPick(id) : '')).join('')}</section>
     ${region.ideas ? ideasPanel(id) : ''}
-    ${questFor(id).map(questPanel).join('')}
+    ${quests.filter(q => !first.includes(q)).map(questPanel).join('')}
     ${region.cardStreak ? '' : streakPanel(id)}`;
 }
 
@@ -594,8 +671,11 @@ function render() {
   const route = currentRoute();
   const views = { home: homeView, history: historyView, vault: vaultView, settings: settingsView, scholars: scholarsView, quests: questLogView };
   const view = views[route] || (CONFIG.GROUPS[route] ? groupView : regionView);
-  $('#view').innerHTML = timerBar() + view(route, stats);
-  tickTimer();
+  // The winter home screen shows a running sit inside the big button's place, not on top of the scene.
+  const inPlace = WINTER && route === 'home' && timer && CONFIG.QUICK_SIT?.actions.includes(timer.action) && timer.region === CONFIG.QUICK_SIT.region;
+  $('#view').innerHTML = (inPlace ? '' : timerBar()) + view(route, stats);
+  const front = $('#fall-front');   // a few flakes in front of the character, on the home scene only
+  if (front) front.hidden = route !== 'home';
   if (cursor) document.querySelector(`[data-key="${CSS.escape(cursor)}"]`)?.classList.add('is-cursor');
   return stats;
 }
@@ -612,13 +692,13 @@ function animateBar(regionId, fromPct) {
 }
 
 let toastTimer;
-function toast(message, undoId = null) {
+function toast(message, undoId = null, ms = undoId ? 5000 : 2200) {
   const el = $('#toast');
   el.innerHTML = `<span>${esc(message)}</span>${
     undoId ? `<button class="toast-undo" data-act="undo" data-id="${esc(undoId)}">UNDO</button>` : ''}`;
   el.classList.add('show');
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => el.classList.remove('show'), undoId ? 5000 : 2200);
+  toastTimer = setTimeout(() => el.classList.remove('show'), ms);
 }
 
 let levelTimer;
@@ -821,8 +901,9 @@ function timerBar() {
   const action = timer && findAction(CONFIG, timer.region, timer.action);
   if (!action) return '';
   return `<section class="box timer" data-region="${esc(timer.region)}">
-    <p class="dim">${esc(action.label)}</p>
-    <p class="timer-clock" id="timer-clock">${clock(Date.now() - timer.start)}</p>
+    <p class="dim">${esc(action.label)}${timer.length ? escDigits(`, ${timer.length} min`) : ''}</p>
+    <p class="timer-clock" id="timer-clock">${timerText()}</p>
+    ${timer.length ? `<p class="dim timer-hint">${esc(bellHint())}</p>` : ''}
     <div class="stack">
       <button class="action" data-act="timerStop">${ARROW}STOP AND LOG</button>
       <button class="action" data-act="timerCancel">${ARROW}CANCEL TIMER</button>
@@ -830,16 +911,82 @@ function timerBar() {
   </section>`;
 }
 
+// A countdown shows what is left (rounded up, so it starts on the full length), the others what has passed.
+const timerEnd = () => timer.start + timer.length * 60000;
+const timerText = () => (timer.length ? clock(Math.max(0, timerEnd() - Date.now()) + 999) : clock(Date.now() - timer.start));
+
+// The bell. A page can only make sound after a tap, so the audio is opened when the timer starts.
+let audio = null;
+let wakeLock = null;
+function openAudio() {
+  try {
+    audio = audio || new (window.AudioContext || window.webkitAudioContext)();
+    audio.resume();
+  } catch (err) { audio = null; }
+}
+function ringBell() {
+  if (!audio) return;
+  // Without this an iPhone on silent stays silent. Set only for the bell, so music playing earlier is left alone.
+  if (navigator.audioSession) navigator.audioSession.type = 'playback';
+  audio.resume();
+  for (const delay of [0, 1.4, 2.8]) {
+    for (const [hz, gain] of [[528, .35], [1056, .12], [1584, .05]]) {
+      const tone = audio.createOscillator();
+      const vol = audio.createGain();
+      const at = audio.currentTime + delay;
+      tone.frequency.value = hz;
+      vol.gain.setValueAtTime(gain, at);
+      vol.gain.exponentialRampToValueAtTime(.001, at + 2.4);
+      tone.connect(vol).connect(audio.destination);
+      tone.start(at);
+      tone.stop(at + 2.5);
+    }
+  }
+  setTimeout(() => { if (navigator.audioSession) navigator.audioSession.type = 'auto'; }, 6000);
+}
+// Keeps the screen on while a countdown runs, where the phone allows it.
+async function keepAwake() {
+  if (!timer?.length || document.hidden || (wakeLock && !wakeLock.released)) return;
+  try { wakeLock = await navigator.wakeLock.request('screen'); } catch (err) { wakeLock = null; }
+  const hint = $('.timer-hint');
+  if (hint) hint.textContent = bellHint();
+}
+const letSleep = () => { wakeLock?.release().catch(() => {}); wakeLock = null; };
+const bellHint = () => {
+  if (!audio) return 'No bell this time, the app was reopened. The sit still logs itself.';
+  if (wakeLock && !wakeLock.released) return 'The screen stays on for the bell. Lock it or leave the app and there is no bell, but the time still counts.';
+  return 'Keep this screen on for the bell. If it locks there is no bell, but the time still counts.';
+};
+
+// A countdown that reached zero logs itself, dated at the moment it ended, even if that was while the app was closed.
+// The id comes from the start time, so two devices finishing the same sit make one entry.
+function finishTimer() {
+  const { region, action, start, length } = timer;
+  const end = timerEnd();
+  const id = `sit-${start}`;
+  const late = Date.now() - end > 5000;
+  saveTimer(null);
+  letSleep();
+  if (data.log.some(e => e.id === id)) { render(); return; }
+  if (!late) ringBell();
+  logEntry(region, action, { id, minutes: length, ts: end });
+}
+
 function tickTimer() {
+  if (!timer) return;
+  if (timer.length && Date.now() >= timerEnd() && !$('#modal').open) { finishTimer(); return; }
   const el = $('#timer-clock');
-  if (el && timer) el.textContent = clock(Date.now() - timer.start);
+  if (el) el.textContent = timerText();
 }
 setInterval(tickTimer, 1000);
 
-function startTimer(regionId, action) {
-  saveTimer({ region: regionId, action: action.id, start: Date.now() });
+// length: minutes to count down from. Left out, the timer counts up until stopped.
+function startTimer(regionId, action, length = 0) {
+  saveTimer({ region: regionId, action: action.id, start: Date.now(), ...(length ? { length } : {}) });
+  if (length) openAudio();
   closeDialog();
   render();
+  keepAwake();
 }
 
 // Optional start and end times, for sessions logged late (a dead phone, a missed timer).
@@ -1232,6 +1379,67 @@ function logGroup(entries, label, ts) {
   else regions.forEach(r => animateBar(r, (before[r].into / before[r].needed) * 100));
 }
 
+// ----- the sky: time of day and weather (CONFIG.WEATHER) -----
+
+const WEATHER_KEY = KEY('weather');
+const WEATHER_FRESH = 10 * 60000;        // ask again after this long
+const WEATHER_USABLE = 2 * 3600000;      // offline, the last answer still shows this long
+let weather = null;
+let weatherBusy = false;
+let toldAt = 0;                          // when the app last said the weather, so a quick switch away doesn't repeat it
+try { weather = JSON.parse(localStorage.getItem(WEATHER_KEY)); } catch (err) { /* none kept */ }
+const weatherNow = () => (weather && Date.now() - weather.at < WEATHER_USABLE ? weather : null);
+const phaseNow = () => skyPhase(Date.now(), CONFIG.WEATHER);
+
+function weatherSign() {
+  const w = CONFIG.WEATHER && weatherNow();
+  if (!w) return '';
+  const kind = weatherKind(w.code);
+  const icon = kind === 'clear' && phaseNow() === 'night' ? 'moon' : kind;
+  return `<div class="box wx-sign snow"><span class="wx-now">${iconSvg(`wx-${icon}`)}${w.temp}°</span><span>${kind.toUpperCase()}</span></div>`;
+}
+
+function showSky() {
+  const root = document.documentElement;
+  const w = weatherNow();
+  root.dataset.sky = phaseNow();
+  if (w) root.dataset.wx = weatherKind(w.code); else delete root.dataset.wx;
+  root.toggleAttribute('data-heavy', !!w && weatherHeavy(w.code));
+  const color = getComputedStyle(root).getPropertyValue('--sky').trim();
+  for (const meta of document.querySelectorAll('meta[name="theme-color"]')) meta.content = color;
+  const sign = $('#wx');
+  if (sign && sign.innerHTML !== weatherSign()) sign.innerHTML = weatherSign();
+}
+
+// tell: the app was just opened, so it also says the weather.
+async function updateSky(tell = false) {
+  if (!WINTER || !CONFIG.WEATHER || document.hidden) return;
+  showSky();
+  if (!weatherBusy && !(weather && Date.now() - weather.at < WEATHER_FRESH)) {
+    weatherBusy = true;
+    try {
+      weather = await fetchWeather(CONFIG.WEATHER);
+      try { localStorage.setItem(WEATHER_KEY, JSON.stringify(weather)); } catch (err) { /* memory only */ }
+    } catch (err) { /* offline: the last answer stays while it is usable */ }
+    weatherBusy = false;
+    showSky();
+  }
+  const w = weatherNow();
+  if (!tell || !w || Date.now() - toldAt < WEATHER_FRESH || $('#modal').open || $('#toast').classList.contains('show')) return;
+  toldAt = Date.now();
+  toast(weatherLine(CONFIG.WEATHER.place, w, phaseNow()), null, 4500);
+}
+
+if (WINTER && CONFIG.WEATHER) {
+  const flakes = ['far', 'mid', 'near'].map(depth => `<i class="flakes ${depth}"><b></b></i>`).join('');
+  document.body.insertAdjacentHTML('afterbegin', `<div id="sky" aria-hidden="true"><i class="veil"></i><i class="flash"></i><i class="orb">${
+    iconSvg('wx-clear').replace('class="', 'class="sun ')}${iconSvg('wx-moon').replace('class="', 'class="moon ')}</i>
+    <i class="clouds high"></i><i class="clouds low"></i><i class="bank"></i><i class="bank two"></i></div>
+    <div id="fall" aria-hidden="true">${flakes}<i class="drops"></i></div>
+    <div id="fall-front" aria-hidden="true" hidden><i class="flakes near"><b></b></i><i class="drops"></i></div>`);
+  setInterval(updateSky, 60000);
+}
+
 // ----- cloud sync -----
 
 // When the page runs as a Claude artifact it has a shared database, and anywhere else
@@ -1565,7 +1773,24 @@ async function importBackup(file) {
 // ----- events -----
 
 const actions = {
+  quickToggle() {
+    quick.open = !quick.open;
+    quick.action = null;
+    render();
+  },
+  quickKind(el) {
+    quick.action = el.dataset.id;
+    render();
+  },
+  quickStart(el) {
+    if (timer) { toast('A timer is already running.'); return; }
+    const { region } = CONFIG.QUICK_SIT;
+    const action = findAction(CONFIG, region, quick.action);
+    quick.open = false;
+    startTimer(region, action, Number(el.dataset.minutes));
+  },
   go(el) {
+    quick.open = false;
     cursor = null;
     backdate = 0;
     if (CONFIG.GROUPS[el.dataset.to]) openFolds.clear();
@@ -1617,6 +1842,7 @@ const actions = {
     const { region, action } = timer;
     const minutes = Math.round((Date.now() - timer.start) / 60000);
     saveTimer(null);
+    letSleep();
     const min = (findAction(CONFIG, region, action) || {}).minMinutes || 1;
     if (minutes < min) {
       render();
@@ -1628,6 +1854,7 @@ const actions = {
   timerCancel() {
     openConfirm('Cancel timer?', 'The time so far will not be logged.', 'YES, CANCEL', () => {
       saveTimer(null);
+      letSleep();
       render();
     });
   },
@@ -1728,17 +1955,43 @@ const actions = {
   },
 };
 
+// Winter buttons go down before they act: a tap is over too fast to see, and the action often redraws the screen.
+const PRESS_MS = 110;
+let pressing = false;
+function press(el, run, now = false) {
+  if (!WINTER) { run(); return; }
+  if (now) {   // + and -, chips and tags: tapped in quick succession, and they stay on screen
+    run();
+    el.classList.add('pressed');
+    setTimeout(() => el.classList.remove('pressed'), PRESS_MS);
+    return;
+  }
+  if (pressing) return;
+  pressing = true;
+  el.classList.add('pressed');
+  setTimeout(() => {
+    pressing = false;
+    el.classList.remove('pressed');
+    run();
+  }, PRESS_MS);
+}
+
 document.addEventListener('click', event => {
   const dialogButtonEl = event.target.closest('[data-dialog]');
   if (dialogButtonEl) {
     event.preventDefault();
-    dialogActions[dialogButtonEl.dataset.dialog]?.();
+    const name = dialogButtonEl.dataset.dialog;
+    const run = dialogActions[name];
+    if (run) press(dialogButtonEl, () => { if (dialogActions[name] === run) run(); }, dialogButtonEl.matches('.step, .dur-chip, .tag-btn'));
     return;
   }
   const el = event.target.closest('[data-act]');
   if (!el) return;
   if (el.dataset.key) cursor = el.dataset.key;
-  actions[el.dataset.act](el);
+  const { act } = el.dataset;
+  // Sound, the share sheet and the file picker only open straight from a tap.
+  if (act === 'quickStart' && Number(el.dataset.minutes)) openAudio();
+  press(el, () => actions[act](el), act === 'export' || act === 'import');
 });
 
 // Enter in a text field acts like the dialog's main button.
@@ -1768,13 +2021,18 @@ document.addEventListener('change', event => {
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) return;
   if (!$('#modal').open) render();
+  tickTimer();
+  keepAwake();
+  updateSky(true);
   resync();
 });
-window.addEventListener('online', () => resync());
+window.addEventListener('online', () => { resync(); updateSky(); });
 // Makes :active styles work on iOS.
 document.addEventListener('touchstart', () => {}, { passive: true });
 
 render();
+tickTimer();
+updateSky(true);
 startSync();
 
 if ('serviceWorker' in navigator) {

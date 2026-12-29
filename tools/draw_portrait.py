@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Draws YANCHI's pixel portrait (64x64: backwards cap with a pin, brown curls, leopard cardigan over a white
-ribbed tank top) and writes js/sprite.js.
+ribbed tank top) and writes tools/icon-portrait.js,
+which only the app icons use now. The portrait in the app is img/portrait.png (tools/fit_portrait.py).
 Run from anywhere: python3 tools/draw_portrait.py [preview.png]
 Then run tools/make_icons.py to redraw the app icons from it.
 The older 96x96 anime bust lives in tools/draw_portrait_anime.py."""
@@ -181,8 +182,8 @@ export function spriteSvg() {{
   return `<svg viewBox="0 0 ${{SPRITE[0].length}} ${{SPRITE.length}}" shape-rendering="crispEdges" role="img" aria-label="Pixel portrait of YANCHI">${{rects}}</svg>`;
 }}
 """
-(ROOT / 'js' / 'sprite.js').write_text(js)
-print(f'js/sprite.js: {W}x{H}, {len(colours)} colours')
+(ROOT / 'tools' / 'icon-portrait.js').write_text(js)
+print(f'tools/icon-portrait.js: {W}x{H}, {len(colours)} colours')
 
 def png(path, scale, bg=(0xf6, 0xf6, 0xf4)):
     raw = bytearray()

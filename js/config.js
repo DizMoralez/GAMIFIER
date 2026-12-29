@@ -15,7 +15,7 @@ const SONG = {
 };
 
 export const CONFIG = {
-  VERSION: '1.16',
+  VERSION: '1.18',
   CHARACTER: 'YANCHI',
   // Player identity: app name (footer, backup file name, page title), home screen description,
   // and the prefix of every key this app keeps on the device (each player has their own).
@@ -26,7 +26,7 @@ export const CONFIG = {
   // Colour of each region, group and streak (cards, bars, quest rows, level-up glow).
   COLORS: {
     fortune: '#eec42f',
-    spirit: '#3fae5a',
+    spirit: '#1aa597',
     mastery: '#ee8a2a',
     guitar: '#ee8a2a',
     vocals: '#ec5f9c',
@@ -43,6 +43,16 @@ export const CONFIG = {
   CARD_DAYS: 7,
   // The home screen cards show only names, levels and bars. The numbers are one tap in.
   HOME_LEAN: true,
+  // Dark mode follows the phone's setting. The switch itself is class="auto-dark" on <html> in index.html,
+  // so the first paint is already right; tools/build.py takes it out for a player without this line.
+  AUTO_DARK: true,
+  // 'winter': the GBA-style look in css/winter.css, with the mountain scene and the home screen laid out for it.
+  // The switch is class="winter" on <html> in index.html; tools/build.py takes it out for a player without this line.
+  THEME: 'winter',
+  // The home screen's sky: the time of day and live weather over this place (js/weather.js). Leave out for none.
+  WEATHER: { place: 'Almaty', lat: 43.24, lon: 76.95 },
+  // The big MEDITATE button on the home screen (winter only). actions: what it offers. minutes: timer lengths.
+  QUICK_SIT: { region: 'spirit', label: 'MEDITATE', actions: ['guided', 'unguided'], minutes: [5, 10, 15, 20, 30] },
 
   // Home screen nudge when unsaved entries have gone this long without a backup.
   BACKUP_NUDGE_DAYS: 7,
@@ -68,13 +78,13 @@ export const CONFIG = {
       // The card shows this region's streak and status instead of a description, and its screen starts with them.
       cardStreak: true,
       // Actions with `set: <id>` are listed under that heading, the others below it.
-      sets: [{ id: 'meditation', label: 'MEDITATION', icon: 'meditate' }],
+      sets: [{ id: 'meditation', label: 'MEDITATION', icon: 'lotus' }],
       actions: [
         // choices: no timer, you pick the length. perHour 300 = 5 XP a minute, so 5 / 10 / 15 / 20 / 30 min = 25 / 50 / 75 / 100 / 150.
         // xp: what the old flat entries (logged before 1.11, without minutes) still earn.
-        { id: 'guided', set: 'meditation', label: 'Guided sesh', sub: 'Balance app, 5 XP a minute', perHour: 300, choices: [5, 10, 15, 20, 30], xp: 50 },
+        { id: 'guided', set: 'meditation', label: 'Guided sesh', sub: 'Balance app', perHour: 300, choices: [5, 10, 15, 20, 30], xp: 50 },
         // 10 XP a minute: 5 / 10 / 15 / 20 / 30 min = 50 / 100 / 150 / 200 / 300.
-        { id: 'unguided', set: 'meditation', label: 'Unguided sesh', sub: '10 XP a minute', perHour: 600, choices: [5, 10, 15, 20, 30], xp: 100 },
+        { id: 'unguided', set: 'meditation', label: 'Unguided sesh', perHour: 600, choices: [5, 10, 15, 20, 30], xp: 100 },
         // Flat per session, however long it was. when: a dialog that can set an earlier start time.
         { id: 'banya', label: 'Banya', sub: 'Per session, any length', xp: 100, when: true },
         { id: 'yoga', label: 'Yoga', sub: 'Per session, any length', xp: 150, when: true },
@@ -90,9 +100,9 @@ export const CONFIG = {
       skill: 'Guitar',
       actions: [
         // xp: what an old Setlist Run without minutes earns: counted as one hour (they were flat before 1.02, then re-scored to 90 in 1.12).
-        { id: 'setlist', label: 'Setlist Run', sub: 'BLACK OPIUM and more, 90 XP an hour', perHour: 90, minutes: true, xp: 90 },
+        { id: 'setlist', label: 'Setlist Run', sub: 'BLACK OPIUM and more', perHour: 90, minutes: true, xp: 90 },
         // perHour: XP is prorated by the minutes logged (manual or from the timer).
-        { id: 'practice', label: 'Practice guitar', sub: '60 XP an hour', perHour: 60, minutes: true },
+        { id: 'practice', label: 'Practice guitar', perHour: 60, minutes: true },
         BAND_ACTION,
         PAST,
         PAST_BAND,
@@ -136,9 +146,9 @@ export const CONFIG = {
         { id: 'warmup', label: 'Warm-up', sub: '+20% on practice, setlist and band practice today', xp: 25,
           boost: { multiplier: 1.2, on: ['setlist', 'practice', 'band'] } },
         // stepper: asks for the minutes with "+" and "-" buttons (from min, in steps). xp: old entries without minutes.
-        { id: 'setlist', label: 'Setlist Run', sub: '90 XP an hour, 15 min steps from 30 min', perHour: 90, minutes: true, xp: 90,
+        { id: 'setlist', label: 'Setlist Run', sub: '15 min steps from 30 min', perHour: 90, minutes: true, xp: 90,
           stepper: { min: 30, step: 15 } },
-        { id: 'practice', label: 'Practice', sub: '60 XP an hour', perHour: 60, minutes: true },
+        { id: 'practice', label: 'Practice', perHour: 60, minutes: true },
         SONG,
         // hidden: not in the skill's list; logged only through a combo (see COMBOS).
         BAND_ACTION,
@@ -164,7 +174,7 @@ export const CONFIG = {
   // Combos: one button on a group screen that logs one entry per skill at once. The entries are
   // linked, so undo and delete take both. stepper: hours or minutes with "+" and "-" buttons.
   COMBOS: [
-    bandCombo({ home: 'mastery', regions: ['guitar', 'vocals'], sub: 'Guitar + Vocals together, 150 XP an hour each' }),
+    bandCombo({ home: 'mastery', regions: ['guitar', 'vocals'], sub: 'Guitar + Vocals together' }),
   ],
   // Added to the delete dialog of an entry logged with others (a combo).
   LINKED_NOTE: 'The matching guitar/vocals entry goes too.',
@@ -175,7 +185,7 @@ export const CONFIG = {
   STREAKS: {
     mastery: {
       name: 'MUSIC', regions: ['guitar', 'bass', 'vocals', 'production'], skip: ['warmup', 'part', 'past', 'past_band'],
-      status: { name: 'IN THE POCKET', icon: 'note', at: 7 },
+      status: { name: 'IN THE POCKET', icon: 'notes', at: 7 },
     },
     spirit: {
       name: 'FLOW STATE', title: 'FLOW STATE', regions: ['spirit'], skip: ['sleep', 'feel'],
