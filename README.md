@@ -1,6 +1,6 @@
 # GAMIFIER v1
 
-Phone-first PWA: a real-life RPG habit logger with three regions: Fortune (School), Spirit (meditation, banya, yoga, plus the daily Sanity bar) and Mastery (guitar, vocals and production). Quests show on the home screen. Plain HTML, CSS and JS with no build step. Data stays on the device unless you connect sync.
+Phone-first PWA: a real-life RPG habit logger with three regions: Fortune (School), Spirit (meditation, banya, yoga, plus the daily Sanity bar) and Mastery (guitar, vocals and production). Quests show on the home screen. Dark mode follows the phone; every color sits at the top of `css/style.css`. Plain HTML, CSS and JS with no build step. Data stays on the device unless you connect sync.
 
 ## Sync (optional)
 
@@ -53,7 +53,7 @@ The repo root is YANCHI's PWA and runs with no build step. Mariam's game (MARIAM
 
 ## Version
 
-Current: 1.16. `VERSION` in `js/config.js` shows at the bottom of Settings; `CACHE` in `sw.js` carries it too.
+Current: 1.17. `VERSION` in `js/config.js` shows at the bottom of Settings; `CACHE` in `sw.js` carries it too.
 
 ## Updating
 

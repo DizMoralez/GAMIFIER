@@ -37,6 +37,10 @@ def inline_html(player):
     html = html.replace('<title>GAMIFIER</title>', f'<title>{name}</title>')
     html = html.replace('content="GAMIFIER"', f'content="{name}"')
     html = html.replace('''content="YANCHI's real-life RPG habit logger"''', f'content="{desc}"')
+    if not re.search(r'^  AUTO_DARK: true,$', cfg, re.M):
+        html = html.replace(' class="auto-dark"', '')
+        html = re.sub(r'<meta name="theme-color"[^>]*dark\)">\n', '', html)
+        html = html.replace(' media="(prefers-color-scheme: light)"', '')
     # The stylesheet and fonts go inside the page too: some viewers (Claude artifacts on older iOS) load the
     # page but not the files next to it, which left the app unstyled.
     css = (ROOT / 'css' / 'style.css').read_text()

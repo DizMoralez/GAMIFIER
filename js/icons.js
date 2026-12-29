@@ -41,7 +41,7 @@ const ICONS = {
     ],
   },
   note: {
-    pal: { k: '#262626' },
+    pal: { k: 'var(--ink)' },
     rows: [
       '..kkkkkk',
       '..kkkkkk',

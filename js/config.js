@@ -15,7 +15,7 @@ const SONG = {
 };
 
 export const CONFIG = {
-  VERSION: '1.16',
+  VERSION: '1.17',
   CHARACTER: 'YANCHI',
   // Player identity: app name (footer, backup file name, page title), home screen description,
   // and the prefix of every key this app keeps on the device (each player has their own).
@@ -43,6 +43,9 @@ export const CONFIG = {
   CARD_DAYS: 7,
   // The home screen cards show only names, levels and bars. The numbers are one tap in.
   HOME_LEAN: true,
+  // Dark mode follows the phone's setting. The switch itself is class="auto-dark" on <html> in index.html,
+  // so the first paint is already right; tools/build.py takes it out for a player without this line.
+  AUTO_DARK: true,
 
   // Home screen nudge when unsaved entries have gone this long without a backup.
   BACKUP_NUDGE_DAYS: 7,
