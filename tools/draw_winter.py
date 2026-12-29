@@ -17,15 +17,15 @@ def rgb(h):
 
 
 PAL = {
-    'day': dict(sky=['#a9bcc8', '#bccbd4', '#cfdae0', '#e1e8eb', '#f1f4f5'],
-                far='#9c9c9c', far_snow='#f7f7f7', mid='#4a4a4a', mid_snow='#ffffff', shade='#c9c9c9',
-                ground='#f1f1f1', drift='#d8d8d8', fir='#1c1c1c', fir2='#333333', tip='#ffffff', trunk='#161616'),
-    'dusk': dict(sky=['#57474f', '#9c6c6b', '#dd9c83', '#fbcda2', '#fde3c4'],
-                 far='#8d7b7c', far_snow='#ffe4d6', mid='#3f383b', mid_snow='#fbe6de', shade='#c2a7a2',
-                 ground='#e9e2df', drift='#cfc3bf', fir='#1b181a', fir2='#322c2f', tip='#fff1ea', trunk='#141213'),
-    'night': dict(sky=['#050505', '#0c0c0c', '#141414', '#1d1d1d', '#292929'],
-                  far='#2a2a2a', far_snow='#9a9a9a', mid='#181818', mid_snow='#dcdcdc', shade='#5a5a5a',
-                  ground='#101010', drift='#242424', fir='#050505', fir2='#0c0c0c', tip='#8c8c8c', trunk='#000000'),
+    'day': dict(sky=['#4f9fe0', '#6cb6ea', '#8ecbf1', '#b9e0f7', '#dff0fb'],
+                far='#8aa9d6', far_snow='#e9f3ff', mid='#5f7fb5', mid_snow='#ffffff', shade='#b5cdee',
+                page='#f1f1f1', page_drift='#d8d8d8', ground='#e8f1fc', drift='#c9dbf2', fir='#2f5d66', fir2='#3f747a', tip='#ffffff', trunk='#5a4038'),
+    'dusk': dict(sky=['#3d4a8f', '#6f62a8', '#b57bb0', '#ee9f9c', '#ffd0a0'],
+                 far='#7a74b0', far_snow='#ffd9cf', mid='#544f8c', mid_snow='#f7c3c6', shade='#a78fc0',
+                 page='#e8e6eb', page_drift='#cdcad2', ground='#cfc6e6', drift='#b3a8d6', fir='#2d3560', fir2='#3b4470', tip='#f3d5e0', trunk='#33294a'),
+    'night': dict(sky=['#070b22', '#0b1233', '#111b45', '#192657', '#243468'],
+                  far='#1f2d60', far_snow='#7187c6', mid='#172249', mid_snow='#5a70b0', shade='#34477d',
+                  page='#101010', page_drift='#242424', ground='#131b3b', drift='#1b254c', fir='#070c1c', fir2='#0c1328', tip='#2b3a66', trunk='#070a14'),
 }
 
 
@@ -97,7 +97,7 @@ def draw(mode):
     if night:
         for _ in range(90):
             x, y = rng.randrange(W), rng.randrange(62)
-            px[x, y] = rng.choice([(255, 255, 255), (190, 190, 190), (130, 130, 130)])
+            px[x, y] = rng.choice([(255, 255, 255), (170, 185, 235), (120, 140, 200)])
 
     far = ridge(rng, [(0, 66), (24, 48), (52, 68), (82, 45), (108, 66), (136, 40), (158, 56), (186, 34), (214, 58), (239, 66)], 9)
     mountains(px, rng, far, p['far'], p['far_snow'], p['shade'] if not night else p['mid_snow'], 140, 7)
@@ -118,15 +118,14 @@ def draw(mode):
     # near firs, then plain snow: the page below the header stays free of trees
     for x, y, h in [(27, 133, 11), (4, 136, 24), (16, 137, 17), (210, 133, 9), (222, 136, 18), (232, 137, 26)]:
         fir(px, rng, x, y, h, p)
-    for _ in range(230):
-        x, y = rng.randrange(1, W - 3), rng.randrange(150, H)
-        if px[x, y] == p['ground']:
-            d.line((x, y, x + rng.randrange(1, 3), y), fill=p['drift'])
-    # the last rows fade to plain ground, so a taller screen continues without a seam
-    for y in range(H - 24, H):
+    # under the header the snow fades to the plain page, so the menus stay black and white
+    for y in range(128, H):
         for x in range(W):
-            if (y - (H - 24)) * 16 / 22 > BAYER[y % 4][x % 4]:
-                px[x, y] = p['ground']
+            if px[x, y] in (p['ground'], p['drift']) and (y - 128) * 16 / 12 > BAYER[y % 4][x % 4]:
+                px[x, y] = p['page']
+    for _ in range(230):
+        x, y = rng.randrange(1, W - 3), rng.randrange(142, H - 24)
+        d.line((x, y, x + rng.randrange(1, 3), y), fill=p['page_drift'])
     return img
 
 

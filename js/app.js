@@ -327,7 +327,7 @@ function quickPanel() {
       <button class="pt quick-time" data-act="quickStart" data-minutes="0">OPEN</button></div>
     <button class="pt quick-log" data-act="log" data-region-id="${def.region}" data-action="${picked}">LOG A SIT WITHOUT A TIMER</button>`;
   return `<div class="quick" data-region="${def.region}">
-    <button class="pt green quick-main snow" data-act="quickToggle" aria-expanded="${quick.open}">${iconSvg('meditate')}${esc(def.label)}</button>
+    <button class="pt teal quick-main snow" data-act="quickToggle" aria-expanded="${quick.open}">${iconSvg('meditate')}${esc(def.label)}</button>
     ${kinds}${times}
   </div>`;
 }

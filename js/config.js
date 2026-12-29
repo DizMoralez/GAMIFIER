@@ -26,7 +26,7 @@ export const CONFIG = {
   // Colour of each region, group and streak (cards, bars, quest rows, level-up glow).
   COLORS: {
     fortune: '#eec42f',
-    spirit: '#3fae5a',
+    spirit: '#1aa597',
     mastery: '#ee8a2a',
     guitar: '#ee8a2a',
     vocals: '#ec5f9c',

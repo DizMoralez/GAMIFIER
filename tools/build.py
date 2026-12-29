@@ -40,7 +40,7 @@ def inline_html(player):
     winter = bool(re.search(r"^  THEME: 'winter',$", cfg, re.M))
     if not winter:
         html = html.replace(' winter">', '">').replace('<link rel="stylesheet" href="css/winter.css">\n', '')
-        html = html.replace('#a9bcc8', '#7a7a7a').replace('#050505', '#101014')
+        html = html.replace('#4f9fe0', '#7a7a7a').replace('#070b22', '#101014')
     if not re.search(r'^  AUTO_DARK: true,$', cfg, re.M):
         html = html.replace('class="auto-dark winter"', 'class="winter"').replace(' class="auto-dark"', '')
         html = re.sub(r'<meta name="theme-color"[^>]*dark\)">\n', '', html)
