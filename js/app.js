@@ -323,8 +323,8 @@ function quickPanel() {
       ${esc(a.label.replace(/ sesh$/i, '').toUpperCase())}<small>+${a.perHour / 60} XP/MIN</small></button>`;
   }).join('')}</div>`;
   const times = !quick.open || !picked ? '' : `<span class="quick-label">START A TIMER (MIN)</span>
-    <div class="quick-times">${def.minutes.map(m => `<button class="pt quick-time orange" data-act="quickStart" data-minutes="${m}">${m}</button>`).join('')}
-      <button class="pt quick-time orange" data-act="quickStart" data-minutes="0">OPEN</button></div>
+    <div class="quick-times">${def.minutes.map(m => `<button class="pt quick-time" data-act="quickStart" data-minutes="${m}">${m}</button>`).join('')}
+      <button class="pt quick-time" data-act="quickStart" data-minutes="0">OPEN</button></div>
     <button class="pt quick-log" data-act="log" data-region-id="${def.region}" data-action="${picked}">LOG A SIT WITHOUT A TIMER</button>`;
   return `<div class="quick" data-region="${def.region}">
     <button class="pt green quick-main snow" data-act="quickToggle" aria-expanded="${quick.open}">${iconSvg('meditate')}${esc(def.label)}</button>
