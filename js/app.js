@@ -317,9 +317,9 @@ function quickPanel() {
   if (!def) return '';
   if (timer && timer.region === def.region && def.actions.includes(timer.action)) return timerBar();
   const picked = def.actions.includes(quick.action) ? quick.action : null;
-  const kinds = !quick.open ? '' : `<div class="quick-row">${def.actions.map((id, i) => {
+  const kinds = !quick.open ? '' : `<div class="quick-row">${def.actions.map(id => {
     const a = findAction(CONFIG, def.region, id);
-    return `<button class="pt quick-kind ${i ? 'purple' : 'blue'}" data-act="quickKind" data-id="${id}"${picked ? ` aria-pressed="${picked === id}"` : ''}>
+    return `<button class="pt quick-kind ${picked === id ? 'black' : ''}" data-act="quickKind" data-id="${id}"${picked ? ` aria-pressed="${picked === id}"` : ''}>
       ${esc(a.label.replace(/ sesh$/i, '').toUpperCase())}<small>+${a.perHour / 60} XP/MIN</small></button>`;
   }).join('')}</div>`;
   const times = !quick.open || !picked ? '' : `<span class="quick-label">START A TIMER (MIN)</span>
@@ -327,14 +327,14 @@ function quickPanel() {
       <button class="pt quick-time orange" data-act="quickStart" data-minutes="0">OPEN</button></div>
     <button class="pt quick-log" data-act="log" data-region-id="${def.region}" data-action="${picked}">LOG A SIT WITHOUT A TIMER</button>`;
   return `<div class="quick" data-region="${def.region}">
-    <button class="pt green quick-main snow" data-act="quickToggle" aria-expanded="${quick.open}">${iconSvg('meditate', false, 3)}${esc(def.label)}</button>
+    <button class="pt green quick-main snow" data-act="quickToggle" aria-expanded="${quick.open}">${iconSvg('meditate')}${esc(def.label)}</button>
     ${kinds}${times}
   </div>`;
 }
 
 const navLinks = () => [
   { to: 'quests', label: 'Quest Log', short: 'QUESTS', icon: 'scroll', color: 'orange' },
-  { to: 'history', label: 'History', short: 'HISTORY', icon: 'hourglass', color: 'blue' },
+  { to: 'history', label: 'History', short: 'HISTORY', icon: 'hourglass', color: 'black' },
   ...(CONFIG.REWARDS.length ? [{ to: 'vault', label: 'Reward Vault', short: 'VAULT', icon: 'chest', color: 'green' }] : []),
   { to: 'settings', label: 'Settings', short: 'SETUP', icon: 'gear', color: 'grey' },
 ];
@@ -471,7 +471,7 @@ function regionView(id, stats) {
   const loggable = region.actions.some(a => !a.hidden);
   const shown = region.actions.filter(a => !a.hidden);
   const sets = (region.sets || []).map(set => `<section class="box menu" data-region="${id}">
-      <h2 class="title set-head">${iconSvg(set.icon, false, 3)}${esc(set.label)}</h2>
+      <h2 class="title set-head">${iconSvg(set.icon)}${esc(set.label)}</h2>
       ${shown.filter(a => a.set === set.id).map(a => actionPick(id, a)).join('')}
     </section>`).join('');
   return `

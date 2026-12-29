@@ -9,90 +9,91 @@
 
 .winter {
   --bg-deep: rgba(0, 0, 0, .28);
-  --box: #f6faff;
-  --box-line: #9dbbe0;
-  --trim: #a9cdf2;
-  --trim-2: #5b8fc9;
-  --inner: #e3eefb;
-  --ink: #1c2f52;
-  --own-ink: #1c2f52;
-  --ink-soft: #536b93;
-  --own-ink-soft: #536b93;
-  --track: #2b3d63;
-  --line: #223a63;
-  --shadow: #223a63;
-  --rule: #d3e1f3;
-  --rule-soft: #cbdbf0;
-  --press: #dfebfa;
-  --press-mid: #d2e2f6;
-  --press-hard: #c3d7f0;
-  --empty: #dbe7f6;
-  --fog: #dde6f1;
-  --fog-2: #d0dbe9;
-  --fog-ink: #6d7f9d;
-  --rest: #cddcf0;
-  --rest-2: #e6eff9;
+  --box: #ffffff;
+  --box-line: #b4b4b4;
+  --trim: #ffffff;
+  --trim-2: #161616;
+  --inner: #f3f3f3;
+  --ink: #161616;
+  --own-ink: #161616;
+  --ink-soft: #5c5c5c;
+  --own-ink-soft: #5c5c5c;
+  --track: #262626;
+  --line: #161616;
+  --shadow: #161616;
+  --rule: #dedede;
+  --rule-soft: #d6d6d6;
+  --press: #ececec;
+  --press-mid: #e2e2e2;
+  --press-hard: #d8d8d8;
+  --empty: #e6e6e6;
+  --fog: #e6e6e6;
+  --fog-2: #dadada;
+  --fog-ink: #747474;
+  --rest: #d4d4d4;
+  --rest-2: #ececec;
   --field: #ffffff;
-  --hp-empty: #c6d5e8;
-  --past: #dcebff;
-  --current: #e4e4fb;
+  --hp-empty: #d2d2d2;
+  --past: #f0f0f0;
+  --current: #ebebeb;
   --cap: #fff;
-  --cap-shade: #c3d9f5;
+  --cap-shade: #c4c4c4;
   --title: 'Silkscreen', 'Press Start 2P', ui-monospace, Menlo, monospace;
   /* buttons */
   --face: #ffffff;
-  --side: #c9dcf2;
+  --side: #d2d2d2;
   --top: #fff;
   --txt: var(--own-ink);
-  --edge: #1f2c4a;
+  --edge: #161616;
 }
 @media (prefers-color-scheme: dark) {
   .winter.auto-dark {
     --bg-deep: rgba(0, 0, 0, .45);
-    --box: #1f2250;
-    --box-line: #8a6a2c;
-    --trim: #d9a441;
-    --trim-2: #7a5418;
-    --inner: #2a2e68;
-    --ink: #f6f1ff;
-    --own-ink: #f6f1ff;
-    --ink-soft: #b4b0e0;
-    --own-ink-soft: #b4b0e0;
-    --track: #0a0b1e;
-    --line: #05060f;
+    --box: #161616;
+    --box-line: #6a6a6a;
+    --trim: #f4f4f4;
+    --trim-2: #161616;
+    --inner: #222222;
+    --ink: #f6f6f6;
+    --own-ink: #f6f6f6;
+    --ink-soft: #ababab;
+    --own-ink-soft: #ababab;
+    --track: #000;
+    --line: #000;
     --shadow: #000;
-    --rule: #343876;
-    --rule-soft: #3b3f80;
-    --press: #2c3070;
-    --press-mid: #343980;
-    --press-hard: #3d4390;
-    --empty: #2c3070;
-    --fog: #25285a;
-    --fog-2: #2b2e64;
-    --fog-ink: #8a87bd;
-    --rest: #2c3070;
-    --rest-2: #232659;
-    --field: #131536;
-    --past: #2e2820;
-    --current: #2e2759;
-    --hp-empty: #3a3d6e;
-    --cap: #dbe6ff;
-    --cap-shade: #8ea4d8;
-    --face: #353a80;
-    --side: #262a62;
-    --top: #6a72c4;
-    --edge: #05060f;
+    --rule: #343434;
+    --rule-soft: #3c3c3c;
+    --press: #2c2c2c;
+    --press-mid: #343434;
+    --press-hard: #3e3e3e;
+    --empty: #303030;
+    --fog: #242424;
+    --fog-2: #2c2c2c;
+    --fog-ink: #8c8c8c;
+    --rest: #323232;
+    --rest-2: #242424;
+    --field: #0a0a0a;
+    --past: #262626;
+    --current: #2a2a2a;
+    --hp-empty: #3e3e3e;
+    --cap: #f4f4f4;
+    --cap-shade: #9a9a9a;
+    --face: #2e2e2e;
+    --side: #1e1e1e;
+    --top: #6e6e6e;
+    --edge: #000;
+    --quest-line: #6a6a6a;
   }
 }
 
 /* ----- the mountains and the weather -----
    data-sky (day, dusk, night) and data-wx (clear, cloudy, overcast, fog, rain, snow, storm) on <html> come from js/app.js.
    Panels follow the phone's light or dark setting, the sky follows the sun over CONFIG.WEATHER. */
-.winter { --bg: #e8f1fc; --sky: #4f9fe0; --on-bg: #536b93; --scene: url('../img/winter-day.png'); --veil: #a9b9cd; --tint: none; }
-.winter[data-sky='dusk'] { --bg: #cfc6e6; --sky: #3d4a8f; --on-bg: #4b4478; --scene: url('../img/winter-dusk.png'); --veil: #8a83a8; --tint: brightness(.95) sepia(.5) hue-rotate(280deg) saturate(1.6); }
-.winter[data-sky='night'] { --bg: #131b3b; --sky: #070b22; --on-bg: #b4b0e0; --scene: url('../img/winter-night.png'); --veil: #1c2440; --tint: brightness(.42) sepia(.9) hue-rotate(185deg) saturate(2.6); }
+.winter { --bg: #f1f1f1; --sky: #a9bcc8; --on-bg: #5c5c5c; --scene: url('../img/winter-day.png'); --veil: #b4b4b4; --tint: none; }
+.winter[data-sky='dusk'] { --bg: #e9e2df; --sky: #57474f; --on-bg: #5a5050; --scene: url('../img/winter-dusk.png'); --veil: #8f8486; --tint: brightness(.95) sepia(.45) hue-rotate(325deg) saturate(1.3); }
+.winter[data-sky='night'] { --bg: #101010; --sky: #050505; --on-bg: #a8a8a8; --scene: url('../img/winter-night.png'); --veil: #1c1c1c; --tint: brightness(.3); }
 @media (prefers-color-scheme: dark) {
-  .winter:not([data-sky]) { --bg: #131b3b; --sky: #070b22; }
+  .winter:not([data-sky]) { --bg: #101010; --sky: #050505; }
 }
 html.winter { background: var(--sky); }
 .winter body {
@@ -123,8 +124,8 @@ html.winter { background: var(--sky); }
 @keyframes orb { to { filter: drop-shadow(0 0 18px #fff3b0); } }
 
 /* clouds */
-#sky .clouds { left: 0; right: -480px; top: 0; height: 150px; background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='480' height='150' shape-rendering='crispEdges'%3E%3Cpath fill='%23fff' d='M32 84h24v4h-24zM24 88h48v4h-48zM20 92h64v4h-64z'/%3E%3Cpath fill='%23c4d8ee' d='M28 92h48v4h-48z'/%3E%3Cpath fill='%23fff' d='M274 20h28v4h-28zM262 24h56v4h-56zM254 28h84v4h-84zM250 32h100v4h-100zM250 36h100v4h-100z'/%3E%3Cpath fill='%23c4d8ee' d='M258 36h84v4h-84z'/%3E%3Cpath fill='%23fff' d='M402 96h24v4h-24zM394 100h48v4h-48zM390 104h64v4h-64z'/%3E%3Cpath fill='%23c4d8ee' d='M398 104h48v4h-48z'/%3E%3C/svg%3E") repeat-x; filter: var(--tint); animation: drift 90s linear infinite; }
-#sky .clouds.low { top: 26px; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='480' height='150' shape-rendering='crispEdges'%3E%3Cpath fill='%23fff' d='M46 60h24v4h-24zM30 64h56v4h-56zM18 68h92v4h-92zM10 72h124v4h-124zM10 76h124v4h-124zM18 80h104v4h-104z'/%3E%3Cpath fill='%23c4d8ee' d='M26 80h88v4h-88z'/%3E%3Cpath fill='%23fff' d='M194 16h28v4h-28zM182 20h56v4h-56zM174 24h84v4h-84zM170 28h100v4h-100zM170 32h100v4h-100z'/%3E%3Cpath fill='%23c4d8ee' d='M178 32h84v4h-84z'/%3E%3Cpath fill='%23fff' d='M336 72h24v4h-24zM320 76h56v4h-56zM308 80h92v4h-92zM300 84h124v4h-124zM300 88h124v4h-124zM308 92h104v4h-104z'/%3E%3Cpath fill='%23c4d8ee' d='M316 92h88v4h-88z'/%3E%3Cpath fill='%23fff' d='M432 28h24v4h-24zM424 32h48v4h-48zM420 36h64v4h-64z'/%3E%3Cpath fill='%23c4d8ee' d='M428 36h48v4h-48z'/%3E%3C/svg%3E"); animation-duration: 60s; opacity: .92; }
+#sky .clouds { left: 0; right: -480px; top: 0; height: 150px; background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='480' height='150' shape-rendering='crispEdges'%3E%3Cpath fill='%23fff' d='M32 84h24v4h-24zM24 88h48v4h-48zM20 92h64v4h-64z'/%3E%3Cpath fill='%23cccccc' d='M28 92h48v4h-48z'/%3E%3Cpath fill='%23fff' d='M274 20h28v4h-28zM262 24h56v4h-56zM254 28h84v4h-84zM250 32h100v4h-100zM250 36h100v4h-100z'/%3E%3Cpath fill='%23cccccc' d='M258 36h84v4h-84z'/%3E%3Cpath fill='%23fff' d='M402 96h24v4h-24zM394 100h48v4h-48zM390 104h64v4h-64z'/%3E%3Cpath fill='%23cccccc' d='M398 104h48v4h-48z'/%3E%3C/svg%3E") repeat-x; filter: var(--tint); animation: drift 90s linear infinite; }
+#sky .clouds.low { top: 26px; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='480' height='150' shape-rendering='crispEdges'%3E%3Cpath fill='%23fff' d='M46 60h24v4h-24zM30 64h56v4h-56zM18 68h92v4h-92zM10 72h124v4h-124zM10 76h124v4h-124zM18 80h104v4h-104z'/%3E%3Cpath fill='%23cccccc' d='M26 80h88v4h-88z'/%3E%3Cpath fill='%23fff' d='M194 16h28v4h-28zM182 20h56v4h-56zM174 24h84v4h-84zM170 28h100v4h-100zM170 32h100v4h-100z'/%3E%3Cpath fill='%23cccccc' d='M178 32h84v4h-84z'/%3E%3Cpath fill='%23fff' d='M336 72h24v4h-24zM320 76h56v4h-56zM308 80h92v4h-92zM300 84h124v4h-124zM300 88h124v4h-124zM308 92h104v4h-104z'/%3E%3Cpath fill='%23cccccc' d='M316 92h88v4h-88z'/%3E%3Cpath fill='%23fff' d='M432 28h24v4h-24zM424 32h48v4h-48zM420 36h64v4h-64z'/%3E%3Cpath fill='%23cccccc' d='M428 36h48v4h-48z'/%3E%3C/svg%3E"); animation-duration: 60s; opacity: .92; }
 .winter:is([data-wx='clear'], :not([data-wx])) #sky .clouds.high { display: block; opacity: .55; }
 .winter[data-wx='cloudy'] #sky .clouds { display: block; }
 .winter:is([data-wx='overcast'], [data-wx='rain'], [data-wx='snow'], [data-wx='storm']) #sky :is(.clouds, .veil) { display: block; }
@@ -153,11 +154,11 @@ html.winter { background: var(--sky); }
 @keyframes sway { from { transform: translate3d(-14px, 0, 0); } to { transform: translate3d(14px, 0, 0); } }
 
 /* rain, and a rare soft flash in a storm */
-:is(#fall, #fall-front) .drops { left: 0; right: -80px; top: -240px; bottom: 0; opacity: .75; background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='80' height='240' shape-rendering='crispEdges'%3E%3Cpath fill='%23cfe6ff' d='M48 10h2v6h-2zM46 16h2v6h-2zM44 22h2v6h-2zM58 38h2v6h-2zM56 44h2v6h-2zM54 50h2v6h-2zM62 62h2v6h-2zM60 68h2v6h-2zM58 74h2v6h-2zM52 90h2v6h-2zM50 96h2v6h-2zM48 102h2v6h-2zM12 118h2v6h-2zM10 124h2v6h-2zM8 130h2v6h-2zM30 138h2v6h-2zM28 144h2v6h-2zM26 150h2v6h-2zM50 170h2v6h-2zM48 176h2v6h-2zM46 182h2v6h-2zM22 188h2v6h-2zM20 194h2v6h-2zM18 200h2v6h-2zM36 210h2v6h-2zM34 216h2v6h-2zM32 222h2v6h-2z'/%3E%3C/svg%3E"); animation: rain .9s linear infinite; }
+:is(#fall, #fall-front) .drops { left: 0; right: -80px; top: -240px; bottom: 0; opacity: .75; background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='80' height='240' shape-rendering='crispEdges'%3E%3Cpath fill='%23f2f2f2' d='M48 10h2v6h-2zM46 16h2v6h-2zM44 22h2v6h-2zM58 38h2v6h-2zM56 44h2v6h-2zM54 50h2v6h-2zM62 62h2v6h-2zM60 68h2v6h-2zM58 74h2v6h-2zM52 90h2v6h-2zM50 96h2v6h-2zM48 102h2v6h-2zM12 118h2v6h-2zM10 124h2v6h-2zM8 130h2v6h-2zM30 138h2v6h-2zM28 144h2v6h-2zM26 150h2v6h-2zM50 170h2v6h-2zM48 176h2v6h-2zM46 182h2v6h-2zM22 188h2v6h-2zM20 194h2v6h-2zM18 200h2v6h-2zM36 210h2v6h-2zM34 216h2v6h-2zM32 222h2v6h-2z'/%3E%3C/svg%3E"); animation: rain .9s linear infinite; }
 .winter:is([data-wx='rain'], [data-wx='storm']) :is(#fall, #fall-front) .drops { display: block; }
 .winter:is([data-heavy], [data-wx='storm']) .drops { animation-duration: .6s; }
 @keyframes rain { to { transform: translate3d(-80px, 240px, 0); } }
-#sky .flash { inset: 0; background: linear-gradient(#e8f0ff, transparent); opacity: 0; animation: flash 11s linear infinite; }
+#sky .flash { inset: 0; background: linear-gradient(#ffffff, transparent); opacity: 0; animation: flash 11s linear infinite; }
 .winter[data-wx='storm'] #sky .flash { display: block; }
 @keyframes flash { 0%, 90%, 100% { opacity: 0; } 92% { opacity: .55; } }
 
@@ -197,6 +198,7 @@ html.winter { background: var(--sky); }
     linear-gradient(rgba(255, 255, 255, .45) 0 3px, transparent 3px), var(--c);
   box-shadow: none;
 }
+.winter .icon-shield { filter: grayscale(1); }
 .winter .title { font-size: 15px; }
 .winter .version { color: var(--on-bg); text-shadow: none; }
 
@@ -212,18 +214,18 @@ html.winter { background: var(--sky); }
     linear-gradient(var(--top), var(--top)) 0 0 / 100% 5px no-repeat,
     linear-gradient(90deg, var(--side) 0 var(--band, 10px), transparent var(--band, 10px) calc(100% - var(--band, 10px)), var(--side) calc(100% - var(--band, 10px))),
     var(--face);
-  box-shadow: inset 0 -5px 0 rgba(10, 20, 50, .2), 0 var(--lift, 6px) 0 var(--edge);
+  box-shadow: inset 0 -5px 0 rgba(0, 0, 0, .2), 0 var(--lift, 6px) 0 var(--edge);
   transition: transform .07s, box-shadow .07s;
 }
 .winter :is(.sleep-btn, .tag-btn, .song-part, .entry-del, .toast-undo, .dur-chip) { --lift: 4px; }
 .winter :is(.pt, .action, .back, .menu > .pick, .card-actions > .pick, .song-part.open, .tag-btn, .sleep-btn, .toast-undo, .entry-del):is(:active, .pressed):not(:disabled) {
   transform: translateY(var(--lift, 6px));
   background:
-    linear-gradient(rgba(10, 20, 50, .38), rgba(10, 20, 50, .38)) 0 0 / 100% 6px no-repeat,
-    linear-gradient(rgba(10, 20, 50, .16), rgba(10, 20, 50, .16)),
+    linear-gradient(rgba(0, 0, 0, .38), rgba(0, 0, 0, .38)) 0 0 / 100% 6px no-repeat,
+    linear-gradient(rgba(0, 0, 0, .16), rgba(0, 0, 0, .16)),
     linear-gradient(90deg, var(--side) 0 var(--band, 10px), transparent var(--band, 10px) calc(100% - var(--band, 10px)), var(--side) calc(100% - var(--band, 10px))),
     var(--face);
-  box-shadow: inset 4px 0 0 rgba(10, 20, 50, .18), 0 0 0 var(--edge);
+  box-shadow: inset 4px 0 0 rgba(0, 0, 0, .18), 0 0 0 var(--edge);
   transition: none;
 }
 .winter :is(.pt, .action, .back, .menu > .pick, .card-actions > .pick, .song-part.open, .tag-btn, .sleep-btn, .toast-undo, .entry-del):is(:active, .pressed):not(:disabled)::after {
@@ -244,10 +246,16 @@ html.winter { background: var(--sky); }
 .winter :is(.pt, .action, .back, .menu > .pick):focus-visible { outline: 3px solid #e8333a; outline-offset: 3px; }
 .winter .red { --face: #ee3b3b; --side: #a93844; --top: #ff98a2; --txt: #fff; text-shadow: 2px 2px 0 rgba(0, 0, 0, .45); }
 .winter .orange { --face: #e89a26; --side: #a66f1f; --top: #ffe27c; --txt: #fff; text-shadow: 2px 2px 0 rgba(0, 0, 0, .45); }
-.winter :is(.blue, .back, [data-dialog='cancel'], [data-dialog='back']) { --face: #2590cf; --side: #1b6598; --top: #a8e6ff; --txt: #fff; text-shadow: 2px 2px 0 rgba(0, 0, 0, .45); }
+.winter :is(.black, .back, [data-dialog='cancel'], [data-dialog='back']) { --face: #262626; --side: #0c0c0c; --top: #8a8a8a; --txt: #fff; }
+/* black on the night page needs a white rim */
+.winter[data-sky='night'] :is(.back, .quick-kind.black, .dock .black) { --edge: #f4f4f4; }
+@media (prefers-color-scheme: dark) {
+  .winter.auto-dark :is(.black, .back, [data-dialog='cancel'], [data-dialog='back']) { --face: #f4f4f4; --side: #bdbdbd; --top: #fff; --txt: #161616; --edge: #000; }
+  .winter.auto-dark[data-sky] :is(.back, .quick-kind.black, .dock .black) { --edge: #000; }
+  .winter.auto-dark :is(input, select, textarea) { border-color: #8a8a8a; }
+}
 .winter .green { --face: #4fae2c; --side: #377a26; --top: #b6f58c; --txt: #fff; text-shadow: 2px 2px 0 rgba(0, 0, 0, .45); }
-.winter .purple { --face: #8b62d4; --side: #62439c; --top: #d8bdff; --txt: #fff; text-shadow: 2px 2px 0 rgba(0, 0, 0, .45); }
-.winter .grey { --face: #858aa5; --side: #5d6280; --top: #cbcede; --txt: #fff; text-shadow: 2px 2px 0 rgba(0, 0, 0, .45); }
+.winter .grey { --face: #8a8a8a; --side: #5e5e5e; --top: #d0d0d0; --txt: #fff; text-shadow: 2px 2px 0 rgba(0, 0, 0, .45); }
 .winter [data-dialog='submit'] { --face: #ee3b3b; --side: #a93844; --top: #ff98a2; --txt: #fff; text-shadow: 2px 2px 0 rgba(0, 0, 0, .45); }
 .winter [data-dialog] .choice-xp, .winter [data-dialog] .arrow { color: inherit; }
 .winter .action .arrow, .winter .back .arrow, .winter .menu .pick .arrow { background: var(--txt); }
@@ -277,7 +285,7 @@ html.winter { background: var(--sky); }
 .winter .entry-del { border-radius: 6px; }
 .winter :is(.sleep-btn, .tag-btn, .song-part, .entry-del, .toast-undo) { --band: 4px; }
 .winter [data-act='timerStop'] { --face: #4fae2c; --side: #377a26; --top: #b6f58c; --txt: #fff; text-shadow: 2px 2px 0 rgba(0, 0, 0, .45); }
-.winter [data-act='timerCancel'] { --face: #858aa5; --side: #5d6280; --top: #cbcede; --txt: #fff; text-shadow: 2px 2px 0 rgba(0, 0, 0, .45); }
+.winter [data-act='timerCancel'] { --face: #8a8a8a; --side: #5e5e5e; --top: #d0d0d0; --txt: #fff; text-shadow: 2px 2px 0 rgba(0, 0, 0, .45); }
 
 /* ----- home: the scene with the character in it ----- */
 /* the panel below overlaps the foot of the scene, so the character stands behind it */
@@ -305,7 +313,6 @@ html.winter { background: var(--sky); }
 .winter .quick-row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 .winter .quick-kind { min-height: 66px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; font: 400 15px/1 var(--title); }
 .winter .quick-kind small { font: 400 10px/1 var(--title); }
-.winter .quick-kind[aria-pressed='false'] { filter: saturate(.45) brightness(.82); }
 .winter .quick-times { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
 .winter .quick-time { min-height: 52px; font: 400 16px/1 var(--title); }
 .winter .quick-label { justify-self: center; align-self: center; padding: 4px 10px; font: 400 11px/1.4 var(--title); background: var(--box); border: 3px solid var(--line); border-radius: 4px; }
@@ -319,7 +326,7 @@ html.winter { background: var(--sky); }
 /* quests: a card inside the panel for each */
 .winter .quests-home { padding: 10px; }
 .winter .quests-title { padding: 6px 6px 8px; }
-.winter .quests-home > .pick { min-height: 56px; margin-top: 8px; padding: 10px 10px 10px 12px; background: var(--inner); border: 2px solid var(--trim-2); border-left: 6px solid var(--c); }
+.winter .quests-home > .pick { min-height: 56px; margin-top: 8px; padding: 10px 10px 10px 12px; background: var(--inner); border: 2px solid var(--quest-line, var(--trim-2)); border-left: 6px solid var(--c); }
 .winter .quests-home > .pick { color: var(--ink); border-radius: 4px; box-shadow: none; }
 .winter .quests-home > .pick:is(:active, .pressed) { background: var(--press-hard); box-shadow: none; }
 .winter .quests-home > .pick::after { display: none; }
@@ -329,7 +336,7 @@ html.winter { background: var(--sky); }
 .winter .tiles { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
 .winter .tile { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 14px 12px; text-align: center; }
 .winter .tile .tile-level { min-height: 30px; }
-.winter .tile .icon-coin, .winter .tile .icon-meditate { height: 44px; width: auto; }
+.winter .tile :is(.icon-coin, .icon-meditate) { height: 60px; width: auto; }
 .winter .tile-name { font: 400 15px/1 var(--title); }
 .winter .tile-level { display: flex; align-items: center; gap: 8px; font: 400 11px/1 var(--title); color: var(--ink-soft); }
 .winter .tile .bar { align-self: stretch; margin: 2px 0 0; }
