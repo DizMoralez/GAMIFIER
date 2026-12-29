@@ -7,6 +7,7 @@ import { createStore, parseBackup, toBackupJson } from './storage.js';
 import { spriteSvg } from './sprite.js';
 import { iconSvg } from './icons.js';
 import { readSyncConfig, sheetDb } from './sync.js';
+import { adoptSongs, changedSongs, createSongbook } from './songs.js';
 import { fetchWeather, skyPhase, weatherHeavy, weatherKind, weatherLine } from './weather.js';
 
 // Every key this app keeps on the device starts with the player's prefix, so two players' apps never collide.
@@ -461,6 +462,7 @@ function groupView(id, stats) {
     <section class="box group-head" data-region="${id}"><h1 class="title">${esc(group.name)}</h1></section>
     ${questFor(id).map(questPanel).join('')}
     ${dayPicker()}
+    ${songbook && CONFIG.SONGBOOK.home === id ? songbook.link() : ''}
     ${comboPicks(id)}
     ${skills}
     ${locked.length ? `<section class="box fogged locked-line">
@@ -663,13 +665,14 @@ function syncSection() {
 function currentRoute() {
   const route = location.hash.slice(1);
   const screens = ['history', 'settings', 'quests', ...(CONFIG.REWARDS.length ? ['vault'] : []), ...(CONFIG.ROSTER_REGION ? ['scholars'] : [])];
+  if (songbook && (route === 'songs' || route.startsWith('song/'))) return route.split('/')[0];
   return CONFIG.HOME.includes(route) || screens.includes(route) ? route : 'home';
 }
 
 function render() {
   const stats = regionStats(data.log, CONFIG, Date.now());
   const route = currentRoute();
-  const views = { home: homeView, history: historyView, vault: vaultView, settings: settingsView, scholars: scholarsView, quests: questLogView };
+  const views = { home: homeView, history: historyView, vault: vaultView, settings: settingsView, scholars: scholarsView, quests: questLogView, ...songbook?.views };
   const view = views[route] || (CONFIG.GROUPS[route] ? groupView : regionView);
   // The winter home screen shows a running sit inside the big button's place, not on top of the scene.
   const inPlace = WINTER && route === 'home' && timer && CONFIG.QUICK_SIT?.actions.includes(timer.action) && timer.region === CONFIG.QUICK_SIT.region;
@@ -901,7 +904,7 @@ function timerBar() {
   const action = timer && findAction(CONFIG, timer.region, timer.action);
   if (!action) return '';
   return `<section class="box timer" data-region="${esc(timer.region)}">
-    <p class="dim">${esc(action.label)}${timer.length ? escDigits(`, ${timer.length} min`) : ''}</p>
+    <p class="dim">${esc(action.label)}${timer.song ? `: ${esc(timer.song)}` : ''}${timer.length ? escDigits(`, ${timer.length} min`) : ''}</p>
     <p class="timer-clock" id="timer-clock">${timerText()}</p>
     ${timer.length ? `<p class="dim timer-hint">${esc(bellHint())}</p>` : ''}
     <div class="stack">
@@ -981,8 +984,8 @@ function tickTimer() {
 setInterval(tickTimer, 1000);
 
 // length: minutes to count down from. Left out, the timer counts up until stopped.
-function startTimer(regionId, action, length = 0) {
-  saveTimer({ region: regionId, action: action.id, start: Date.now(), ...(length ? { length } : {}) });
+function startTimer(regionId, action, length = 0, song = '') {
+  saveTimer({ region: regionId, action: action.id, start: Date.now(), ...(length ? { length } : {}), ...(song ? { song } : {}) });
   if (length) openAudio();
   closeDialog();
   render();
@@ -1225,7 +1228,8 @@ function openWhenDialog(regionId, action) {
   });
 }
 
-function openTimedDialog(regionId, action) {
+// song: the song being practiced, kept on the entry.
+function openTimedDialog(regionId, action, song = '') {
   if (timer) {
     toast('A timer is already running.');
     return;
@@ -1235,6 +1239,7 @@ function openTimedDialog(regionId, action) {
   const askMinutes = perHour || !!action.minMinutes;
   openDialog(`
     <h2 class="title">${esc(action.label)}</h2>
+    ${song ? `<p>${esc(song)}</p>` : ''}
     <p class="dim num">${perHour ? `${action.perHour} XP an hour` : `+${action.xp} XP${action.minMinutes ? `, ${action.minMinutes} min or more` : ''}`}</p>
     <div class="stack">
       <button type="button" class="action" data-dialog="start">${ARROW}START TIMER</button>
@@ -1249,7 +1254,7 @@ function openTimedDialog(regionId, action) {
       <button type="submit" class="action" data-dialog="submit">${ARROW}${askMinutes ? 'LOG MINUTES' : 'LOG WITHOUT TIMER'}</button>
       ${CANCEL}
     </div>`, {
-    start: () => startTimer(regionId, action),
+    start: () => startTimer(regionId, action, 0, song),
     ...durationHandlers(
       m => { const el = $('#minutes'); el.value = Math.min(720, (Math.round(Number(el.value)) || 0) + m); },
       () => { $('#minutes').value = ''; },
@@ -1268,6 +1273,7 @@ function openTimedDialog(regionId, action) {
       }
       if (minutes > 0) extra.minutes = minutes;
       if (range) extra.ts = range.ts;
+      if (song) extra.song = song;
       closeDialog();
       logEntry(regionId, action.id, extra);
     },
@@ -1472,7 +1478,7 @@ function writeQueueStore(q) {
   try { localStorage.setItem(QUEUE_KEY, JSON.stringify(q)); } catch (err) { /* memory only */ }
 }
 let pending = readQueue();
-const pendingCount = () => Object.keys(pending.set).length + pending.del.length + (pending.meta ? 1 : 0) + (pending.timer ? 1 : 0);
+const pendingCount = () => Object.keys(pending.set).length + pending.del.length + (pending.meta ? 1 : 0) + (pending.timer ? 1 : 0) + Object.keys(pending.songs || {}).length;
 // A change to meta/state or the timer that could not be sent: the current value goes up later.
 function enqueueFlag(name) {
   if (!hasSynced()) return;
@@ -1488,6 +1494,16 @@ function enqueue(kind, e) {
   syncState = 'waiting';
   updateSyncLine();
 }
+
+// A song waiting to go up: its current version is sent later, or its removal when it is gone.
+function enqueueSong(id) {
+  pending.songs = { ...pending.songs, [id]: true };
+  writeQueueStore(pending);
+  syncState = 'waiting';
+  updateSyncLine();
+}
+const songWrite = id => ({ path: `songs/${id}`, data: data.songs?.[id] ?? null });
+const sendWrite = (db, w) => (db.batch ? db.batch([w]) : w.data ? db.doc(w.path).set(w.data) : db.doc(w.path).delete());
 
 function syncLabel() {
   if (syncState === 'loading') return 'LOADING';
@@ -1518,8 +1534,10 @@ function syncOut(before, after) {
     for (const e of added) enqueue('set', e);
     for (const id of removed) enqueue('del', id);
   };
+  const songs = changedSongs(before.songs, after.songs);
   if (!cloud) {
     keep();
+    songs.forEach(enqueueSong);
     if (meta) enqueueFlag('meta');
     return;
   }
@@ -1530,6 +1548,7 @@ function syncOut(before, after) {
     for (const e of added) cloudWrite(c => c.doc(`log/${e.id}`).set(e), () => enqueue('set', e));
     for (const id of removed) cloudWrite(c => c.doc(`log/${id}`).delete(), () => enqueue('del', id));
   }
+  for (const id of songs) { const w = songWrite(id); cloudWrite(c => sendWrite(c, w), () => enqueueSong(id)); }
   if (meta) cloudWrite(c => c.doc('meta/state').set(metaDoc(after)), () => enqueueFlag('meta'));
 }
 
@@ -1551,6 +1570,12 @@ async function flushQueue(db) {
   while (pending.del.length) {
     await db.doc(`log/${pending.del[0]}`).delete();
     pending.del.shift();
+    writeQueueStore(pending);
+  }
+  for (const id of Object.keys(pending.songs || {})) {
+    const w = songWrite(id);
+    await sendWrite(db, w);
+    if (JSON.stringify(songWrite(id)) === JSON.stringify(w)) delete pending.songs[id];
     writeQueueStore(pending);
   }
   if (pending.meta) {
@@ -1606,7 +1631,7 @@ async function startSync() {
     // First run on the cloud: upload what this device already has, once.
     const meta = await db.doc('meta/state').get();
     if (!meta.exists) {
-      const writes = data.log.map(e => ({ path: `log/${e.id}`, data: e }));
+      const writes = [...data.log.map(e => ({ path: `log/${e.id}`, data: e })), ...Object.keys(data.songs || {}).map(songWrite)];
       if (db.batch) await db.batch(writes);
       else for (const w of writes) await db.doc(w.path).set(w.data);
       await db.doc('meta/state').set(metaDoc(data));
@@ -1625,6 +1650,12 @@ async function startSync() {
           adoptCloudLog(snap.docs.map(d => d.data()));
           render();
         }, () => { syncState = 'device'; subscribed = false; updateSyncLine(); }),
+        ...(songbook ? [db.collection('songs').onSnapshot(snap => {
+          if (snap.metadata?.fromCache && snap.empty) return;
+          data = { ...data, songs: adoptSongs(data.songs, snap.docs.map(d => d.data()), pending.songs) };
+          store.save(data);
+          render();
+        })] : []),
         db.doc('meta/state').onSnapshot(snap => {
           const m = snap.data();
           if (!m || pending.meta) return;
@@ -1763,12 +1794,28 @@ async function importBackup(file) {
     `This replaces the ${data.log.length} entries on this device with the ${n} in the backup.`,
     'YES, REPLACE',
     () => {
-      if (commit(() => imported)) {
+      // A backup from before the songs keeps the songs on this device.
+      if (commit(d => (imported.songs || !d.songs ? imported : { ...imported, songs: d.songs }))) {
         render();
         toast(`Imported ${n} ${n === 1 ? 'entry' : 'entries'}.`);
       }
     });
 }
+
+// ----- songs (js/songs.js) -----
+
+const songbook = CONFIG.SONGBOOK ? createSongbook({
+  config: CONFIG, $, esc, pick, backButton, ARROW, uid, commit, render, toast,
+  openDialog, closeDialog, openConfirm, dialogButton, CANCEL,
+  data: () => data,
+  songId: () => location.hash.split('/')[1],
+  go: to => { cursor = null; location.hash = to; window.scrollTo(0, 0); },
+  isMastered: (skill, title) => techniqueTaken(data.log, CONFIG, title, skill, CONFIG.SONGBOOK.master),
+  practiceRate: skill => findAction(CONFIG, skill, CONFIG.SONGBOOK.practice).perHour,
+  masterXp: skill => findAction(CONFIG, skill, CONFIG.SONGBOOK.master).xp,
+  practice: (skill, song) => openTimedDialog(skill, findAction(CONFIG, skill, CONFIG.SONGBOOK.practice), song),
+  master: (skill, technique) => logEntry(skill, CONFIG.SONGBOOK.master, { technique }),
+}) : null;
 
 // ----- events -----
 
@@ -1839,7 +1886,7 @@ const actions = {
   sanityChange: openSleepDialog,
   timerStop() {
     if (!timer) return;
-    const { region, action } = timer;
+    const { region, action, song } = timer;
     const minutes = Math.round((Date.now() - timer.start) / 60000);
     saveTimer(null);
     letSleep();
@@ -1849,7 +1896,7 @@ const actions = {
       toast(min > 1 ? `Needs ${min} min or more, not logged.` : 'Under a minute, not logged.');
       return;
     }
-    logEntry(region, action, { minutes, ts: Date.now() });   // a timer ran just now, whatever day is picked
+    logEntry(region, action, { minutes, ts: Date.now(), ...(song ? { song } : {}) });   // a timer ran just now, whatever day is picked
   },
   timerCancel() {
     openConfirm('Cancel timer?', 'The time so far will not be logged.', 'YES, CANCEL', () => {
@@ -1949,6 +1996,7 @@ const actions = {
       render();
     });
   },
+  ...songbook?.actions,
   export: exportBackup,
   import() {
     $('#import-file').click();
