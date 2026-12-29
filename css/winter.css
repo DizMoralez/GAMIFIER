@@ -102,6 +102,9 @@ html.winter { background: var(--sky); }
     linear-gradient(var(--sky) 0 env(safe-area-inset-top, 0px), var(--bg) 0);
   image-rendering: pixelated;
 }
+/* The other screens have a short header, so the picture moves up until the valley is behind it. */
+.winter:not(:has(.scene)) body { background-position: 50% calc(env(safe-area-inset-top, 0px) - 208px), 0 0; }
+.winter:not(:has(.scene)) #sky { display: none; }
 /* All of it is moved with transforms only, which phones do without redrawing. Each strip is one tile longer than
    it looks and moves by exactly one tile, so it loops without a seam. */
 #sky, #fall, #fall-front { pointer-events: none; overflow: hidden; }
@@ -280,10 +283,11 @@ html.winter { background: var(--sky); }
 /* the panel below overlaps the foot of the scene, so the character stands behind it */
 .winter .scene { position: relative; height: 270px; margin-bottom: -16px; }
 .winter .scene + * { position: relative; }
-.winter .scene > svg { position: absolute; left: -6px; bottom: 0; width: 164px; height: 164px; }
-.winter .nametag { position: absolute; right: 0; top: 4px; max-width: 62%; padding: 10px 12px; text-align: right; display: flex; flex-direction: column; align-items: flex-end; gap: 6px; }
+.winter .scene > .portrait { position: absolute; left: -10px; bottom: 0; width: 256px; height: 256px; }
+.winter .nametag { position: absolute; right: 0; top: 4px; max-width: 146px; padding: 10px 12px; text-align: right; display: flex; flex-direction: column; align-items: flex-end; gap: 6px; }
 .winter .nametag .hero-rank { margin: -4px 0 0; }
 .winter .nametag .chips { justify-content: flex-end; }
+/* the box is narrow, so a full set of statuses stays off the character's face */
 
 /* the big button and what drops out of it */
 .winter .quick { display: flex; flex-direction: column; gap: 12px; }

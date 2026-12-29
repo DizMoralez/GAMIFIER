@@ -61,6 +61,9 @@ def inline_html(player):
             extra = extra.replace(f"url('../{path}')", f'url(data:{mime};base64,{data})')
         assert "url('../" not in extra
         html = html.replace('<link rel="stylesheet" href="css/winter.css">', '<style>\n' + extra + '</style>')
+    if 'img/portrait.png' in js:
+        data = base64.b64encode((ROOT / 'img' / 'portrait.png').read_bytes()).decode()
+        js = js.replace('src="img/portrait.png"', f'src="data:image/png;base64,{data}"')
     return html.replace('<script type="module" src="js/app.js"></script>',
                         '<script>\n' + js.replace('</script', '<\\/script') + '\n</script>')
 

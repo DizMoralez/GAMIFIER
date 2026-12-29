@@ -17,6 +17,7 @@ const FILES = [
   'js/engine.js',
   'js/icons.js',
   'js/sprite.js',
+  'img/portrait.png',
   'js/storage.js',
   'js/sync.js',
   'js/weather.js',

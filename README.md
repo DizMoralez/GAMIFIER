@@ -35,7 +35,7 @@ The repo root is YANCHI's PWA and runs with no build step. Mariam's game (MARIAM
 
 - Shared core: `js/app.js`, `js/engine.js`, `js/storage.js`, `js/icons.js`, `css/`, `fonts/`. Player-specific things (name, colours, storage keys, roster, rewards) come from the config.
 - `shared/band.js`: BLACK OPIUM band practice, defined once. Each player logs their own (no shared log).
-- YANCHI: `js/config.js`, `js/sprite.js`, `manifest.json`, `icons/`.
+- YANCHI: `js/config.js`, `js/sprite.js`, `img/portrait.png`, `manifest.json`, `icons/`.
 - MARIAM: `players/mariam/`.
 - `python3 tools/build.py yanchi|mariam` writes `dist/<player>/` (single-file `index.html` with css, fonts, icons, manifest), ready to publish as that player's artifact. `tools/build_artifact.py OUT.html` still builds YANCHI's single file.
 
@@ -50,8 +50,9 @@ The repo root is YANCHI's PWA and runs with no build step. Mariam's game (MARIAM
 - `js/sync.js`: the Google Sheet connection. `server/Code.gs` is the script it talks to.
 - `js/app.js`: screens and events.
 - `sw.js`: offline cache. Network first, saved copy only when offline or slow; a new `CACHE` name reloads open pages. If you add a file the app needs, add it to `FILES` here too.
-- `tools/draw_portrait.py`: draws YANCHI's 64x64 portrait (the old 96x96 bust is `tools/draw_portrait_anime.py`) and writes `js/sprite.js`. Edit this, not `sprite.js`.
-- `tools/make_icons.py`: redraws the icons from `js/sprite.js`. Run it after the portrait changes.
+- `tools/fit_portrait.py`: turns a 1024x1024 pixel picture into `img/portrait.png`, the portrait in the app.
+- `tools/draw_portrait.py`: draws the older 64x64 portrait with the cap, now only for the app icons, into `tools/icon-portrait.js` (the old 96x96 bust is `tools/draw_portrait_anime.py`).
+- `tools/make_icons.py`: redraws the icons from `tools/icon-portrait.js`. Run it after the portrait changes.
 
 ## Version
 

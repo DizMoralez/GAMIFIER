@@ -112,16 +112,12 @@ def draw(mode):
             px[x, y] = p['drift'] if y == floor[x] or (y < floor[x] + 6 and BAYER[y % 4][x % 4] < 5) else p['ground']
 
     # firs along the valley
-    for x, y, h in sorted([(rng.randrange(0, W), rng.randrange(105, 138), rng.randrange(5, 12)) for _ in range(120)], key=lambda t: t[1]):
+    for x, y, h in sorted([(rng.randrange(0, W), rng.randrange(105, 135), rng.randrange(5, 12)) for _ in range(120)], key=lambda t: t[1]):
         fir(px, rng, x, max(y, floor[x] + 3), h, p)
 
-    # near firs and snowfield down both sides of the page
-    for x, y, h in [(4, 150, 24), (16, 158, 17), (232, 190, 26), (222, 200, 18), (27, 150, 11), (210, 150, 9)]:
+    # near firs, then plain snow: the page below the header stays free of trees
+    for x, y, h in [(27, 133, 11), (4, 136, 24), (16, 137, 17), (210, 133, 9), (222, 136, 18), (232, 137, 26)]:
         fir(px, rng, x, y, h, p)
-    for y in range(185, H - 6, 13):
-        for side in (0, 1):
-            x = rng.randrange(2, 42) if side == 0 else rng.randrange(W - 42, W - 2)
-            fir(px, rng, x, y + rng.randrange(10), rng.randrange(12, 28), p)
     for _ in range(230):
         x, y = rng.randrange(1, W - 3), rng.randrange(150, H)
         if px[x, y] == p['ground']:
