@@ -1153,6 +1153,47 @@ function openSessionDialog(regionId, action) {
   show();
 }
 
+// Ticks survive closing the dialog, until the entry is logged or the game day ends.
+function openChecklistDialog(regionId, action) {
+  const key = KEY(`checklist.${regionId}.${action.id}`);
+  const today = gameDay(Date.now(), CONFIG);
+  const done = new Set();
+  try {
+    const kept = JSON.parse(localStorage.getItem(key));
+    if (kept && kept.day === today) kept.done.forEach(i => done.add(i));
+  } catch (err) { /* none kept */ }
+  const keep = () => {
+    try { localStorage.setItem(key, JSON.stringify({ day: today, done: [...done] })); } catch (err) { /* memory only */ }
+  };
+  const handlers = {
+    submit() {
+      done.clear();
+      keep();
+      closeDialog();
+      logEntry(regionId, action.id);
+    },
+    cancel: closeDialog,
+  };
+  let i = 0;
+  const steps = action.checklist.map((section, n) => `<h3 class="check-head">${n + 1}. ${esc(section.title)}</h3>${section.items.map(item => {
+    const id = i++;
+    handlers[`c${id}`] = () => {
+      if (!done.delete(id)) done.add(id);
+      $(`[data-dialog="c${id}"]`).setAttribute('aria-pressed', done.has(id));
+      keep();
+    };
+    return `<button type="button" class="check-row" data-dialog="c${id}" aria-pressed="${done.has(id)}"><span>${esc(item)}</span></button>`;
+  }).join('')}`).join('');
+  openDialog(`
+    <h2 class="title">${esc(action.label)}</h2>
+    <p class="dim num">+${action.xp} XP</p>
+    <div class="checklist">${steps}</div>
+    <div class="stack">
+      <button type="submit" class="action" data-dialog="submit">${ARROW}LOG</button>
+      ${CANCEL}
+    </div>`, handlers);
+}
+
 // Sanity entries are always for now, whatever day is picked in "Log for".
 const logSanity = (actionId, extra) => logEntry(CONFIG.SANITY.region, actionId, { ...extra, ts: Date.now() });
 
@@ -1816,6 +1857,8 @@ const actions = {
       openTimedDialog(regionId, action);
     } else if (action.technique) {
       openTechniqueDialog(regionId, action);
+    } else if (action.checklist) {
+      openChecklistDialog(regionId, action);
     } else if (action.note) {
       openNoteDialog(regionId, action);
     } else {
@@ -1982,7 +2025,7 @@ document.addEventListener('click', event => {
     event.preventDefault();
     const name = dialogButtonEl.dataset.dialog;
     const run = dialogActions[name];
-    if (run) press(dialogButtonEl, () => { if (dialogActions[name] === run) run(); }, dialogButtonEl.matches('.step, .dur-chip, .tag-btn'));
+    if (run) press(dialogButtonEl, () => { if (dialogActions[name] === run) run(); }, dialogButtonEl.matches('.step, .dur-chip, .tag-btn, .check-row'));
     return;
   }
   const el = event.target.closest('[data-act]');

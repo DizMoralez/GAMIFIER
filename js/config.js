@@ -15,7 +15,7 @@ const SONG = {
 };
 
 export const CONFIG = {
-  VERSION: '1.18',
+  VERSION: '1.18.1',
   CHARACTER: 'YANCHI',
   // Player identity: app name (footer, backup file name, page title), home screen description,
   // and the prefix of every key this app keeps on the device (each player has their own).
@@ -144,7 +144,14 @@ export const CONFIG = {
         // A fixed 25 XP, no timer: the 15 min exercise you always do before practice. It does not count
         // as a music day for the streak (STREAKS.mastery.skip).
         { id: 'warmup', label: 'Warm-up', sub: '+20% on practice, setlist and band practice today', xp: 25,
-          boost: { multiplier: 1.2, on: ['setlist', 'practice', 'band'] } },
+          boost: { multiplier: 1.2, on: ['setlist', 'practice', 'band'] },
+          // checklist: tapping the action opens these as tickable steps, with LOG underneath.
+          checklist: [
+            { title: 'Диафрагма', items: ['шипение (Ш-ш-ш / С-с-с)', 'опора (ХА! / ФУХ! / ПФ!)'] },
+            { title: 'Артикуляция', items: ['иголка', 'покусывание языка', 'круговые вращения (пока язык свободный)'] },
+            { title: 'Интонация', items: ['M-m-m (мычание по гамме)', 'Мам (открытый слог «мам»)', 'lip roll', 'глиссандо вверх-вниз', 'прыжки по октавам (I-i-i)'] },
+            { title: 'Расщеп', items: ['штробас (vocal fry)', 'капризный ребёнок', 'зов на улице (Хэй! Оу!)'] },
+          ] },
         // stepper: asks for the minutes with "+" and "-" buttons (from min, in steps). xp: old entries without minutes.
         { id: 'setlist', label: 'Setlist Run', sub: '15 min steps from 30 min', perHour: 90, minutes: true, xp: 90,
           stepper: { min: 30, step: 15 } },

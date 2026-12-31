@@ -48,7 +48,7 @@ def inline_html(player):
     # The stylesheet and fonts go inside the page too: some viewers (Claude artifacts on older iOS) load the
     # page but not the files next to it, which left the app unstyled.
     css = (ROOT / 'css' / 'style.css').read_text()
-    for font in ('press-start-2p', 'pixelify-sans'):
+    for font in ('press-start-2p', 'pixelify-sans', 'press-start-2p-cyrillic', 'pixelify-sans-cyrillic'):
         data = base64.b64encode((ROOT / 'fonts' / f'{font}.woff2').read_bytes()).decode()
         css = css.replace(f"url('../fonts/{font}.woff2')", f"url(data:font/woff2;base64,{data})")
     assert '../fonts/' not in css
