@@ -33,7 +33,6 @@
   --rest: #d4d4d4;
   --rest-2: #ececec;
   --field: #ffffff;
-  --hp-empty: #d2d2d2;
   --past: #f0f0f0;
   --current: #ebebeb;
   --cap: #fff;
@@ -75,7 +74,6 @@
     --field: #0a0a0a;
     --past: #262626;
     --current: #2a2a2a;
-    --hp-empty: #3e3e3e;
     --cap: #f4f4f4;
     --cap-shade: #9a9a9a;
     --face: #2e2e2e;
@@ -86,12 +84,12 @@
   }
 }
 
-/* ----- the mountains and the weather -----
-   data-sky (day, dusk, night) and data-wx (clear, cloudy, overcast, fog, rain, snow, storm) on <html> come from js/app.js.
-   Panels follow the phone's light or dark setting, the sky follows the sun over CONFIG.WEATHER. */
-.winter { --bg: #f1f1f1; --sky: #4f9fe0; --on-bg: #5c5c5c; --scene: url('../img/winter-day.png'); --veil: #a9b9cd; --tint: none; }
-.winter[data-sky='dusk'] { --bg: #e8e6eb; --sky: #3d4a8f; --on-bg: #565260; --scene: url('../img/winter-dusk.png'); --veil: #8a83a8; --tint: brightness(.95) sepia(.5) hue-rotate(280deg) saturate(1.6); }
-.winter[data-sky='night'] { --bg: #101010; --sky: #070b22; --on-bg: #a8a8a8; --scene: url('../img/winter-night.png'); --veil: #1c2440; --tint: brightness(.42) sepia(.9) hue-rotate(185deg) saturate(2.6); }
+/* ----- the mountains and the sky -----
+   data-sky (day, dusk, night) on <html> comes from js/app.js.
+   Panels follow the phone's light or dark setting, the sky follows the sun over CONFIG.SKY. */
+.winter { --bg: #f1f1f1; --sky: #4f9fe0; --on-bg: #5c5c5c; --scene: url('../img/winter-day.png'); --tint: none; }
+.winter[data-sky='dusk'] { --bg: #e8e6eb; --sky: #3d4a8f; --on-bg: #565260; --scene: url('../img/winter-dusk.png'); --tint: brightness(.95) sepia(.5) hue-rotate(280deg) saturate(1.6); }
+.winter[data-sky='night'] { --bg: #101010; --sky: #070b22; --on-bg: #a8a8a8; --scene: url('../img/winter-night.png'); --tint: brightness(.42) sepia(.9) hue-rotate(185deg) saturate(2.6); }
 @media (prefers-color-scheme: dark) {
   .winter:not([data-sky]) { --bg: #101010; --sky: #070b22; }
 }
@@ -106,66 +104,22 @@ html.winter { background: var(--sky); }
 /* The other screens have a short header, so the picture moves up until the valley is behind it. */
 .winter:not(:has(.scene)) body { background-position: 50% calc(env(safe-area-inset-top, 0px) - 208px), 0 0; }
 .winter:not(:has(.scene)) #sky { display: none; }
-/* All of it is moved with transforms only, which phones do without redrawing. Each strip is one tile longer than
-   it looks and moves by exactly one tile, so it loops without a seam. */
-#sky, #fall, #fall-front { pointer-events: none; overflow: hidden; }
-#sky { position: absolute; z-index: -1; left: 0; right: 0; top: env(safe-area-inset-top, 0px); height: 300px; }
-#fall { position: fixed; z-index: -1; inset: 0; }
-#fall-front { position: absolute; z-index: 2; left: 0; right: 0; top: 0; height: calc(284px + env(safe-area-inset-top, 0px)); }
-.winter .nametag, .winter .wx-sign { z-index: 3; }
-#sky > *, #fall > *, #fall-front > *, #fall i > b, #fall-front i > b { position: absolute; display: none; }
+/* Moved with transforms only, which phones do without redrawing. The cloud strip is one tile longer than it looks
+   and moves by exactly one tile, so it loops without a seam. */
+#sky { position: absolute; z-index: -1; left: 0; right: 0; top: env(safe-area-inset-top, 0px); height: 300px; pointer-events: none; overflow: hidden; }
+.winter .nametag { z-index: 3; }
+#sky > * { position: absolute; }
 
 /* sun and moon */
 #sky .orb { left: calc(50% - 34px); top: 26px; width: 40px; height: 40px; }
-.winter:is([data-wx='clear'], [data-wx='cloudy'], :not([data-wx])) #sky .orb { display: block; }
 #sky .orb svg { width: 100%; height: 100%; display: none; }
 .winter[data-sky='day'] #sky .sun, .winter[data-sky='night'] #sky .moon { display: block; }
 .winter[data-sky='day'] #sky .orb { filter: drop-shadow(0 0 10px #fff3b0); animation: orb 4s steps(4) infinite alternate; }
 @keyframes orb { to { filter: drop-shadow(0 0 18px #fff3b0); } }
 
 /* clouds */
-#sky .clouds { left: 0; right: -480px; top: 0; height: 150px; background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='480' height='150' shape-rendering='crispEdges'%3E%3Cpath fill='%23fff' d='M32 84h24v4h-24zM24 88h48v4h-48zM20 92h64v4h-64z'/%3E%3Cpath fill='%23c4d8ee' d='M28 92h48v4h-48z'/%3E%3Cpath fill='%23fff' d='M274 20h28v4h-28zM262 24h56v4h-56zM254 28h84v4h-84zM250 32h100v4h-100zM250 36h100v4h-100z'/%3E%3Cpath fill='%23c4d8ee' d='M258 36h84v4h-84z'/%3E%3Cpath fill='%23fff' d='M402 96h24v4h-24zM394 100h48v4h-48zM390 104h64v4h-64z'/%3E%3Cpath fill='%23c4d8ee' d='M398 104h48v4h-48z'/%3E%3C/svg%3E") repeat-x; filter: var(--tint); animation: drift 90s linear infinite; }
-#sky .clouds.low { top: 26px; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='480' height='150' shape-rendering='crispEdges'%3E%3Cpath fill='%23fff' d='M46 60h24v4h-24zM30 64h56v4h-56zM18 68h92v4h-92zM10 72h124v4h-124zM10 76h124v4h-124zM18 80h104v4h-104z'/%3E%3Cpath fill='%23c4d8ee' d='M26 80h88v4h-88z'/%3E%3Cpath fill='%23fff' d='M194 16h28v4h-28zM182 20h56v4h-56zM174 24h84v4h-84zM170 28h100v4h-100zM170 32h100v4h-100z'/%3E%3Cpath fill='%23c4d8ee' d='M178 32h84v4h-84z'/%3E%3Cpath fill='%23fff' d='M336 72h24v4h-24zM320 76h56v4h-56zM308 80h92v4h-92zM300 84h124v4h-124zM300 88h124v4h-124zM308 92h104v4h-104z'/%3E%3Cpath fill='%23c4d8ee' d='M316 92h88v4h-88z'/%3E%3Cpath fill='%23fff' d='M432 28h24v4h-24zM424 32h48v4h-48zM420 36h64v4h-64z'/%3E%3Cpath fill='%23c4d8ee' d='M428 36h48v4h-48z'/%3E%3C/svg%3E"); animation-duration: 60s; opacity: .92; }
-.winter:is([data-wx='clear'], :not([data-wx])) #sky .clouds.high { display: block; opacity: .55; }
-.winter[data-wx='cloudy'] #sky .clouds { display: block; }
-.winter:is([data-wx='overcast'], [data-wx='rain'], [data-wx='snow'], [data-wx='storm']) #sky :is(.clouds, .veil) { display: block; }
-.winter:is([data-wx='overcast'], [data-wx='rain'], [data-wx='storm']) #sky .clouds { opacity: .8; }
+#sky .clouds { left: 0; right: -480px; top: 0; height: 150px; background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='480' height='150' shape-rendering='crispEdges'%3E%3Cpath fill='%23fff' d='M32 84h24v4h-24zM24 88h48v4h-48zM20 92h64v4h-64z'/%3E%3Cpath fill='%23c4d8ee' d='M28 92h48v4h-48z'/%3E%3Cpath fill='%23fff' d='M274 20h28v4h-28zM262 24h56v4h-56zM254 28h84v4h-84zM250 32h100v4h-100zM250 36h100v4h-100z'/%3E%3Cpath fill='%23c4d8ee' d='M258 36h84v4h-84z'/%3E%3Cpath fill='%23fff' d='M402 96h24v4h-24zM394 100h48v4h-48zM390 104h64v4h-64z'/%3E%3Cpath fill='%23c4d8ee' d='M398 104h48v4h-48z'/%3E%3C/svg%3E") repeat-x; filter: var(--tint); animation: drift 90s linear infinite; opacity: .55; }
 @keyframes drift { to { transform: translate3d(-480px, 0, 0); } }
-#sky .veil { inset: 0; background: linear-gradient(var(--veil) 0 25%, transparent 90%); opacity: .75; }
-.winter[data-wx='storm'] #sky .veil { filter: brightness(.7); opacity: .85; }
-
-/* fog: soft banks sliding both ways over the slopes */
-#sky .bank { left: -480px; right: -480px; height: 90px; top: 110px; opacity: .8; background: repeating-linear-gradient(90deg, transparent 0 40px, color-mix(in srgb, var(--veil) 55%, #fff) 160px 300px, transparent 440px 480px); -webkit-mask: linear-gradient(transparent, #000 45% 60%, transparent); mask: linear-gradient(transparent, #000 45% 60%, transparent); animation: bank 40s linear infinite; }
-#sky .bank.two { top: 176px; height: 110px; animation-direction: reverse; animation-duration: 28s; }
-.winter[data-sky='night'] #sky .bank { opacity: .3; }
-.winter[data-wx='fog'] #sky :is(.bank, .veil) { display: block; }
-@keyframes bank { to { transform: translate3d(480px, 0, 0); } }
-
-/* snow: three depths, each falling while it sways */
-:is(#fall, #fall-front) .flakes { inset: 0 -20px; animation: sway 5s ease-in-out infinite alternate; }
-:is(#fall, #fall-front) .flakes > b { left: 0; right: 0; top: -240px; bottom: 0; background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='240' shape-rendering='crispEdges'%3E%3Cpath fill='%23fff' d='M68 8h2v2h-2zM138 12h2v2h-2zM122 32h2v2h-2zM66 42h2v2h-2zM44 48h2v2h-2zM124 70h2v2h-2zM100 78h2v2h-2zM66 84h2v2h-2zM58 100h2v2h-2zM50 118h2v2h-2zM102 120h2v2h-2zM22 132h2v2h-2zM116 144h2v2h-2zM4 166h2v2h-2zM4 170h2v2h-2zM58 190h2v2h-2zM46 202h2v2h-2zM78 206h2v2h-2zM54 222h2v2h-2zM56 230h2v2h-2z'/%3E%3C/svg%3E"); animation: fall 15s linear infinite; }
-:is(#fall, #fall-front) .flakes.mid { animation-duration: 3.7s; }
-:is(#fall, #fall-front) .flakes.mid > b { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='200' height='240' shape-rendering='crispEdges'%3E%3Cpath fill='%23fff' d='M180 2h4v4h-4zM102 24h4v4h-4zM96 48h4v4h-4zM40 64h4v4h-4zM88 86h4v4h-4zM158 110h4v4h-4zM156 132h4v4h-4zM90 140h4v4h-4zM94 176h4v4h-4zM126 192h4v4h-4zM50 208h4v4h-4zM184 222h4v4h-4z'/%3E%3C/svg%3E"); animation-duration: 9s; }
-:is(#fall, #fall-front) .flakes.near { animation-duration: 2.9s; }
-:is(#fall, #fall-front) .flakes.near > b { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='240' height='240' shape-rendering='crispEdges'%3E%3Cpath fill='%23fff' d='M70 32h2v2h2v2h-2v2h-2v-2h-2v-2h2zM10 66h2v2h2v2h-2v2h-2v-2h-2v-2h2zM96 96h2v2h2v2h-2v2h-2v-2h-2v-2h2zM10 120h2v2h2v2h-2v2h-2v-2h-2v-2h2zM112 148h2v2h2v2h-2v2h-2v-2h-2v-2h2zM154 200h2v2h2v2h-2v2h-2v-2h-2v-2h2zM120 206h2v2h2v2h-2v2h-2v-2h-2v-2h2z'/%3E%3C/svg%3E"); animation-duration: 6s; }
-.winter[data-wx='snow'] :is(#fall, #fall-front) :is(.flakes, .flakes > b) { display: block; }
-.winter[data-wx='snow'][data-heavy] :is(#fall, #fall-front) .flakes > b { animation-duration: 4.5s; }
-@keyframes fall { to { transform: translate3d(0, 240px, 0); } }
-@keyframes sway { from { transform: translate3d(-14px, 0, 0); } to { transform: translate3d(14px, 0, 0); } }
-
-/* rain, and a rare soft flash in a storm */
-:is(#fall, #fall-front) .drops { left: 0; right: -80px; top: -240px; bottom: 0; opacity: .75; background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='80' height='240' shape-rendering='crispEdges'%3E%3Cpath fill='%23f2f2f2' d='M48 10h2v6h-2zM46 16h2v6h-2zM44 22h2v6h-2zM58 38h2v6h-2zM56 44h2v6h-2zM54 50h2v6h-2zM62 62h2v6h-2zM60 68h2v6h-2zM58 74h2v6h-2zM52 90h2v6h-2zM50 96h2v6h-2zM48 102h2v6h-2zM12 118h2v6h-2zM10 124h2v6h-2zM8 130h2v6h-2zM30 138h2v6h-2zM28 144h2v6h-2zM26 150h2v6h-2zM50 170h2v6h-2zM48 176h2v6h-2zM46 182h2v6h-2zM22 188h2v6h-2zM20 194h2v6h-2zM18 200h2v6h-2zM36 210h2v6h-2zM34 216h2v6h-2zM32 222h2v6h-2z'/%3E%3C/svg%3E"); animation: rain .9s linear infinite; }
-.winter:is([data-wx='rain'], [data-wx='storm']) :is(#fall, #fall-front) .drops { display: block; }
-.winter:is([data-heavy], [data-wx='storm']) .drops { animation-duration: .6s; }
-@keyframes rain { to { transform: translate3d(-80px, 240px, 0); } }
-#sky .flash { inset: 0; background: linear-gradient(#ffffff, transparent); opacity: 0; animation: flash 11s linear infinite; }
-.winter[data-wx='storm'] #sky .flash { display: block; }
-@keyframes flash { 0%, 90%, 100% { opacity: 0; } 92% { opacity: .55; } }
-
-/* the weather sign on the home scene */
-.winter .scene .wx-sign { position: absolute; left: 0; top: 4px; padding: 10px 12px 9px; display: flex; flex-direction: column; gap: 5px; font: 400 10px/1 var(--title); color: var(--ink-soft); }
-.winter .wx-now { display: flex; align-items: center; gap: 8px; font-size: 18px; color: var(--ink); }
-.winter .wx-now .icon { vertical-align: 0; }
 
 /* ----- panels ----- */
 .winter .box, .winter dialog, .winter #toast {
@@ -205,7 +159,7 @@ html.winter { background: var(--sky); }
 /* ----- Platinum-style buttons -----
    Raised: a lit top edge, a shaded foot and a dark base under it. Pressed (.pressed is set by js/app.js, long enough
    to be seen on a quick tap): the button drops onto its base and the light goes out. */
-.winter :is(.pt, .action, .back, .menu > .pick, .card-actions > .pick, .song-part, .tag-btn, .sleep-btn, .toast-undo, .entry-del) {
+.winter :is(.pt, .action, .back, .menu > .pick, .card-actions > .pick, .song-part, .tag-btn, .toast-undo, .entry-del) {
   position: relative;
   color: var(--txt);
   border: 3px solid var(--edge);
@@ -217,8 +171,8 @@ html.winter { background: var(--sky); }
   box-shadow: inset 0 -5px 0 rgba(0, 0, 0, .2), 0 var(--lift, 6px) 0 var(--edge);
   transition: transform .07s, box-shadow .07s;
 }
-.winter :is(.sleep-btn, .tag-btn, .song-part, .entry-del, .toast-undo, .dur-chip) { --lift: 4px; }
-.winter :is(.pt, .action, .back, .menu > .pick, .card-actions > .pick, .song-part.open, .tag-btn, .sleep-btn, .toast-undo, .entry-del):is(:active, .pressed):not(:disabled) {
+.winter :is(.tag-btn, .song-part, .entry-del, .toast-undo, .dur-chip) { --lift: 4px; }
+.winter :is(.pt, .action, .back, .menu > .pick, .card-actions > .pick, .song-part.open, .tag-btn, .toast-undo, .entry-del):is(:active, .pressed):not(:disabled) {
   transform: translateY(var(--lift, 6px));
   background:
     linear-gradient(rgba(0, 0, 0, .38), rgba(0, 0, 0, .38)) 0 0 / 100% 6px no-repeat,
@@ -242,6 +196,7 @@ html.winter { background: var(--sky); }
   .winter.auto-dark :is(.black, .back, [data-dialog='cancel'], [data-dialog='back']) { --face: #f4f4f4; --side: #bdbdbd; --top: #fff; --txt: #161616; --edge: #000; }
   .winter.auto-dark[data-sky] :is(.back, .quick-kind.black) { --edge: #000; }
   .winter.auto-dark :is(input, select, textarea) { border-color: #8a8a8a; }
+  .winter.auto-dark .skill-icon { filter: drop-shadow(0 0 1px #fff) drop-shadow(0 0 1px rgba(255, 255, 255, .6)); }
 }
 .winter .teal, .winter [data-region='spirit'] [data-act='timerStop'] { --face: #16a094; --side: #0d6f68; --top: #8ff0e2; --txt: #fff; text-shadow: 2px 2px 0 rgba(0, 0, 0, .45); }
 .winter .green { --face: #4fae2c; --side: #377a26; --top: #b6f58c; --txt: #fff; text-shadow: 2px 2px 0 rgba(0, 0, 0, .45); }
@@ -273,7 +228,7 @@ html.winter { background: var(--sky); }
 .winter .song-part.locked { color: var(--fog-ink); background: repeating-linear-gradient(135deg, var(--fog) 0 6px, var(--fog-2) 6px 12px); box-shadow: none; }
 .winter .tag-btn[aria-pressed='true'] { --face: #ee3b3b; --side: #a93844; --top: #ff98a2; color: #fff; }
 .winter .entry-del { border-radius: 6px; }
-.winter :is(.sleep-btn, .tag-btn, .song-part, .entry-del, .toast-undo) { --band: 4px; }
+.winter :is(.tag-btn, .song-part, .entry-del, .toast-undo) { --band: 4px; }
 .winter [data-act='timerStop'] { --face: #4fae2c; --side: #377a26; --top: #b6f58c; --txt: #fff; text-shadow: 2px 2px 0 rgba(0, 0, 0, .45); }
 .winter [data-act='timerCancel'] { --face: #8a8a8a; --side: #5e5e5e; --top: #d0d0d0; --txt: #fff; text-shadow: 2px 2px 0 rgba(0, 0, 0, .45); }
 
@@ -309,6 +264,11 @@ html.winter { background: var(--sky); }
 .winter[data-sky='night'] .quick-time { --edge: #f4f4f4; }
 .winter .quick-label { justify-self: center; align-self: center; padding: 4px 10px; font: 400 11px/1.4 var(--title); background: var(--box); border: 3px solid var(--line); border-radius: 4px; }
 .winter .quick-log { min-height: 48px; font: 400 12px/1.3 var(--title); }
+/* the meditate pop-up */
+.winter .sit { display: flex; flex-direction: column; gap: 12px; }
+.winter .sit[hidden] { display: none; }
+.winter .sit-done { min-height: 66px; font: 400 18px/1 var(--title); }
+.winter .sit-more { font-size: 12px; }
 
 /* a running timer */
 .winter .timer-clock { font-size: 40px; }
@@ -337,11 +297,66 @@ html.winter { background: var(--sky); }
 .winter .home-card .card-name { font-size: 15px; }
 .winter .home-card .card-body { padding: 12px 14px 14px; }
 .winter .home-card .skill-row + .skill-row { border-top: 0; padding-top: 0; }
+.winter .skill-icon { width: 32px; height: 32px; margin-right: 8px; vertical-align: -10px; }
 
 /* the four buttons along the bottom */
 .winter .dock { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; margin-bottom: 4px; }
 .winter .dock .pt { display: flex; flex-direction: column; align-items: center; justify-content: flex-end; gap: 8px; min-height: 92px; padding: 10px 2px 12px; font: 400 11px/1 var(--title); }
 
 @media (prefers-reduced-motion: reduce) {
-  #sky *, #fall *, #fall-front * { animation: none; }
+  #sky * { animation: none; }
 }
+
+/* ----- v1.19: the character and the private tracker ----- */
+/* the pixel fonts' joined "fi" reads as an A */
+.winter body { font-variant-ligatures: none; }
+.winter :is(button, input, textarea, select) { font-variant-ligatures: none; }
+.winter .scene > .portrait { image-rendering: pixelated; }
+.winter .priv-main { min-height: 72px; width: 100%; font: 400 24px/1 var(--title); letter-spacing: 3px; display: flex; align-items: center; justify-content: center; gap: 14px; }
+.winter .priv-main img { width: 44px; height: 44px; margin: -6px 0; image-rendering: pixelated; }
+.winter .priv-main.resting img { filter: grayscale(1); }
+.winter .tier-row { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-bottom: 4px; }
+.winter .tier { min-height: 66px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; padding: 8px 4px; font: 400 11px/1.4 var(--title); }
+i.lv { display: inline-block; width: 12px; height: 12px; border: 2px solid var(--line); }
+.lv0 { background: #8a8a8a; }
+.lv1 { background: var(--s1, #bbb); }
+.lv2 { background: var(--s2, #888); }
+.lv3 { background: var(--s3, #555); }
+.winter .priv-head .title { font-size: 14px; }
+.talk { position: fixed; inset: 0; z-index: 60; display: flex; align-items: flex-end; justify-content: center; padding: 0 10px calc(env(safe-area-inset-bottom, 0px) + 14px); }
+.winter .talk-box { position: relative; width: 100%; max-width: 430px; min-height: 124px; padding: 24px 22px 26px; text-align: left; display: block; color: var(--ink); background: var(--box); border: 4px solid var(--line); border-radius: 10px; box-shadow: inset 0 0 0 3px var(--box), inset 0 0 0 6px var(--line), 0 6px 0 rgba(0, 0, 0, .35); }
+.talk-text { display: block; font: 400 14px/2 var(--title); }
+.talk-name { position: absolute; left: 14px; top: -18px; padding: 7px 10px; font: 400 10px/1 var(--title); background: var(--box); border: 4px solid var(--line); border-radius: 6px; }
+.talk-next { position: absolute; right: 18px; bottom: 14px; border: 8px solid transparent; border-top: 11px solid var(--ink); border-bottom: 0; visibility: hidden; }
+.talk.ready .talk-next { visibility: visible; animation: talk-next .8s steps(2, jump-none) infinite; }
+@keyframes talk-next { to { transform: translateY(4px); } }
+.winter .stats { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.winter .stat { display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 14px 6px; margin: 0; }
+.winter .stat-n { font: 400 26px/1 var(--title); }
+.winter .stat-label { font: 400 9px/1.3 var(--title); color: var(--ink-soft); text-align: center; }
+.winter .cal { padding: 10px; }
+.winter .cal-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 14px; }
+.winter .cal-head .title { font-size: 12px; margin: 0; }
+.winter .cal-nav { min-width: 44px; min-height: 40px; --lift: 4px; --band: 4px; font: 400 14px/1 var(--title); }
+.winter .cal-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; }
+.winter .cal-week { text-align: center; font: 400 9px/1.6 var(--title); color: var(--ink-soft); }
+.winter .cal-day { position: relative; aspect-ratio: 1; min-height: 40px; border: 2px solid var(--rule); border-radius: 4px; font: 400 11px/1 var(--title); color: var(--ink); }
+.winter .cal-day.clean { border-color: var(--line); }
+.winter .cal-day.hit { border-color: var(--line); color: #fff; text-shadow: 2px 2px 0 rgba(0, 0, 0, .6); }
+.winter .cal-day.hit.lv0 { background: #8a8a8a; }
+.winter .cal-day.hit.lv1 { background: var(--s1, #999); }
+.winter .cal-day.hit.lv2 { background: var(--s2, #777); }
+.winter .cal-day.hit.lv3 { background: var(--s3, #444); }
+.winter .cal-day.today { outline: 3px solid var(--ink); outline-offset: 1px; }
+.winter .cal-day:disabled { opacity: .35; }
+.winter .cal-day small { position: absolute; right: 2px; bottom: 2px; font-size: 8px; }
+.winter .cal-sum, .winter .cal-key { margin: 12px 0 0; text-align: center; }
+.winter .cal-key { display: flex; align-items: center; justify-content: center; gap: 6px; font: 400 9px/1 var(--title); color: var(--ink-soft); }
+.winter .cal-key i { margin-left: 8px; }
+.sprite-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+.sprite-slot { display: flex; flex-direction: column; align-items: center; gap: 6px; text-align: center; }
+.sprite-pick { width: 100%; aspect-ratio: 1; border: 3px dashed var(--line); border-radius: 6px; display: flex; align-items: center; justify-content: center; }
+.sprite-pick img { width: 100%; height: 100%; image-rendering: pixelated; }
+.sprite-empty { font: 400 22px/1 var(--title); color: var(--ink-soft); }
+.sprite-name { font: 400 9px/1.3 var(--title); }
+.winter textarea { width: 100%; font: 13px/1.4 ui-monospace, Menlo, monospace; padding: 8px; background: var(--field); color: var(--ink); border: 3px solid var(--line); border-radius: 6px; }

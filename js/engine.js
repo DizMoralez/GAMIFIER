@@ -346,7 +346,7 @@ export function regionStats(log, cfg, now) {
   return stats;
 }
 
-// ----- hours and sanity -----
+// ----- hours -----
 
 // Hours of a region with `hoursBase`: what was counted up to `until`, plus the sessions logged for later days.
 export function regionHours(log, cfg, regionId) {
@@ -356,21 +356,6 @@ export function regionHours(log, cfg, regionId) {
   const minutes = log.filter(e => e.region === regionId && gameDay(e.ts, cfg) > until)
     .reduce((sum, e) => sum + (e.minutes || 0), 0);
   return base.hours + Math.round(minutes / 6) / 10;
-}
-
-// Today's sanity: { value, base }, or null until hours slept or a feeling is logged that day. The latest of those
-// is the base. Hours slept take every top-up of the day; a feeling already includes what came before it.
-export function sanityInfo(log, cfg, now) {
-  const def = cfg.SANITY;
-  if (!def) return null;
-  const today = gameDay(now, cfg);
-  const day = log.filter(e => e.region === def.region && gameDay(e.ts, cfg) === today).sort((a, b) => a.ts - b.ts);
-  const base = day.filter(e => Number.isFinite(e.hours) || Number.isFinite(e.sanity)).pop();
-  if (!base) return null;
-  const felt = Number.isFinite(base.sanity);
-  const start = felt ? base.sanity : def.sleep.find(s => base.hours >= s.hours).value;
-  const extra = day.filter(e => !felt || e.ts > base.ts).reduce((sum, e) => sum + (def.topUps[e.action] || 0), 0);
-  return { value: Math.max(0, Math.min(100, start + extra)), base };
 }
 
 // ----- techniques -----

@@ -13,7 +13,7 @@ PLAYERS = {
     'mariam': {'config': 'players/mariam/config.js', 'sprite': 'players/mariam/sprite.js',
                'manifest': 'players/mariam/manifest.json', 'icons': 'players/mariam/icons'},
 }
-CORE = ['js/engine.js', 'js/storage.js', 'js/icons.js', 'js/sync.js', 'js/weather.js', 'js/app.js']
+CORE = ['js/engine.js', 'js/storage.js', 'js/icons.js', 'js/sync.js', 'js/sky.js', 'js/tracker.js', 'js/app.js']
 
 
 def config_value(src, key):
@@ -48,7 +48,7 @@ def inline_html(player):
     # The stylesheet and fonts go inside the page too: some viewers (Claude artifacts on older iOS) load the
     # page but not the files next to it, which left the app unstyled.
     css = (ROOT / 'css' / 'style.css').read_text()
-    for font in ('press-start-2p', 'pixelify-sans'):
+    for font in ('press-start-2p', 'pixelify-sans', 'press-start-2p-cyrillic', 'pixelify-sans-cyrillic'):
         data = base64.b64encode((ROOT / 'fonts' / f'{font}.woff2').read_bytes()).decode()
         css = css.replace(f"url('../fonts/{font}.woff2')", f"url(data:font/woff2;base64,{data})")
     assert '../fonts/' not in css
@@ -61,6 +61,9 @@ def inline_html(player):
             extra = extra.replace(f"url('../{path}')", f'url(data:{mime};base64,{data})')
         assert "url('../" not in extra
         html = html.replace('<link rel="stylesheet" href="css/winter.css">', '<style>\n' + extra + '</style>')
+    for path in sorted(ROOT.glob('img/skill-*.png')):
+        data = base64.b64encode(path.read_bytes()).decode()
+        js = js.replace(f"'img/{path.name}'", f"'data:image/png;base64,{data}'")
     if 'img/portrait.png' in js:
         data = base64.b64encode((ROOT / 'img' / 'portrait.png').read_bytes()).decode()
         js = js.replace('src="img/portrait.png"', f'src="data:image/png;base64,{data}"')

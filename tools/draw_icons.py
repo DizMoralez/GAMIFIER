@@ -163,18 +163,6 @@ def hourglass():
     return a
 
 
-def sword():
-    a = Art(25, 25)
-    # blade from the hilt (8, 16) to the tip (22, 2)
-    def blade(x, y):
-        return x - y >= -8 and abs(x + y - 24) <= 2 and x <= 22 - (abs(x + y - 24) > 1) and y >= 2
-    a.shape(blade, lambda x, y: '#ffffff' if x + y < 24 else '#dfe3ee' if x + y == 24 else '#9aa0b5')
-    a.shape(lambda x, y: abs((x - y) + 9) <= 1 and 15 <= x + y <= 33, lambda x, y: '#ffe08f' if x + y < 21 else '#dd8636' if x + y > 28 else '#ffb545')
-    a.shape(lambda x, y: abs(x + y - 24) <= 1 and -17 <= x - y <= -11, lambda x, y: '#8c4650' if (x - y) % 4 < 3 else '#5c2b3f')
-    a.shape(ellipse(3, 21, 1.6, 1.6), '#ffb545')
-    return a
-
-
 def notes():
     a = Art(20, 20)
     hi, mid, lo = '#ffd27a', '#f08a3c', '#b9503f'
@@ -199,7 +187,7 @@ def guard():
     return a
 
 
-ICONS = {'lotus': lotus, 'coins': coins, 'chest': chest, 'gear': gear, 'scroll': scroll, 'hourglass': hourglass, 'sword': sword, 'notes': notes, 'guard': guard}
+ICONS = {'lotus': lotus, 'coins': coins, 'chest': chest, 'gear': gear, 'scroll': scroll, 'hourglass': hourglass, 'notes': notes, 'guard': guard}
 
 
 def trimmed(a):

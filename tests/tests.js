@@ -4,13 +4,14 @@ import {
   levelCost, levelFromXp, xpToReach, dayNumber, questDays, currentStreak, longestStreak,
   questWeek, scoreLog, regionStats, techniqueTaken, rewardStates, backupStatus, questProgress,
   streakInfo, streakCells, longestRun, streakDays, stampDaysAgo, gameDay, ideaList, ideaTitleTaken, rubricList,
-  questStages, regionHours, sanityInfo,
+  questStages, regionHours,
 } from '../js/engine.js';
+import { activeTier, avatarState, privateStats, readPrivate } from '../js/tracker.js';
 import { CONFIG as M } from '../players/mariam/config.js';
 import { spriteSvg as mariamPortrait } from '../players/mariam/sprite.js';
 import { createStore, parseBackup, toBackupJson } from '../js/storage.js';
 import { readSyncConfig } from '../js/sync.js';
-import { skyPhase, weatherKind, weatherLine } from '../js/weather.js';
+import { skyPhase } from '../js/sky.js';
 
 const tests = [];
 const test = (name, fn) => tests.push([name, fn]);
@@ -773,7 +774,7 @@ test('song quest: +100 a part, +300 for the release, once each, nothing for part
   eq(totalXp([songPart(0, 'drums')]), 0);
 });
 
-test('spirit: banya pays 100, yoga 150, and both count for the streak, sleep and feelings do neither', () => {
+test('spirit: banya pays 100, yoga 150, and both count for the streak, old sleep and feeling rows do neither', () => {
   eq(totalXp([entry('spirit', 'banya', at(0)), entry('spirit', 'yoga', at(1))]), 250);
   eq(streakInfo([entry('spirit', 'banya', at(0)), entry('spirit', 'yoga', at(1))], CONFIG, 'spirit', at(1)).run, 2);
   const status = [entry('spirit', 'sleep', at(1), { hours: 8 }), entry('spirit', 'feel', at(1), { sanity: 50 })];
@@ -796,25 +797,69 @@ test('past calendar hours: 50 XP an hour, rehearsals 100, no warm-up boost, stre
   eq(streakInfo([past('guitar', 'past'), past('vocals', 'past_band')], CONFIG, 'mastery', at(0)).run, 0);
 });
 
-test('sanity: hours slept set it for one game day', () => {
-  const value = hours => sanityInfo([entry('spirit', 'sleep', at(0, 9), { hours })], CONFIG, at(0)).value;
-  eq([9, 7, 6, 5, 4, 3].map(value), [100, 100, 75, 50, 25, 10]);
-  eq(sanityInfo([entry('spirit', 'sleep', at(0, 9), { hours: 8 })], CONFIG, at(1)), null);
-  eq(sanityInfo([entry('spirit', 'banya', at(0))], CONFIG, at(0)), null);
+test('old routine rows pay no XP and keep no meditation streak', () => {
+  const log = ['routine'].map(a => entry('spirit', a, at(0), { minutes: 60, part: 'coffee' }));
+  eq(totalXp(log), 0);
+  eq(streakInfo(log, CONFIG, 'spirit', at(0)).run, 0);
+  eq(regionStats(log, CONFIG, at(0)).spirit.recent, 0);
 });
 
-test('sanity: top-ups stop at 100, a feeling replaces the number and already holds earlier top-ups', () => {
-  const log = [entry('spirit', 'guided', at(0, 8), { minutes: 10 }), entry('spirit', 'sleep', at(0, 9), { hours: 5 })];
-  eq(sanityInfo(log, CONFIG, at(0)).value, 65);
-  log.push(entry('spirit', 'yoga', at(0, 10)));
-  eq(sanityInfo(log, CONFIG, at(0)).value, 90);
-  eq(sanityInfo([...log, entry('spirit', 'banya', at(0, 11))], CONFIG, at(0)).value, 100);
-  log.push(entry('spirit', 'feel', at(0, 12), { sanity: 25 }));
-  eq(sanityInfo(log, CONFIG, at(0)).value, 25);
-  eq(sanityInfo([...log, entry('spirit', 'yoga', at(0, 13))], CONFIG, at(0)).value, 50);
+// A made-up pack: the real one is never in this repo.
+const PACK = { label: 'TEA', warnAt: 3, statusHours: 2, warning: 'Enough tea.', groups: [{ name: 'CUPS', tiers: [
+  { id: 'small', label: 'small', level: 1, status: 'WARM' }, { id: 'big', label: 'big', level: 3, status: 'JITTERY' }] }] };
+const cup = (n, tier = 'small', hour = 20) => ({ id: `c${nextId++}`, tier, ts: at(n, hour) });
+const tea = (...log) => ({ ...readPrivate(JSON.stringify(PACK)), log });
+
+test('private tracker: setup code and its backup are read, anything else is refused', () => {
+  eq(readPrivate(JSON.stringify(PACK)).log, []);
+  eq(readPrivate(JSON.stringify(tea(cup(0)))).log.length, 1);
+  for (const text of ['hello', '{}', JSON.stringify({ label: 'X', groups: [] })]) {
+    let refused = false;
+    try { readPrivate(text); } catch (err) { refused = true; }
+    eq(refused, true);
+  }
 });
 
-test('backup keeps the studio, song part and sanity fields', () => {
+test('private tracker: days in a row, clean days and the warning at three', () => {
+  const stats = (now, ...log) => privateStats(tea(...log), CONFIG, now);
+  eq(stats(at(1), cup(0), cup(1)).warn, false);
+  const three = [cup(0), cup(1), cup(2), cup(2, 'big', 21)];
+  eq([stats(at(2, 22), ...three).run, stats(at(2, 22), ...three).warn], [3, true]);
+  eq(stats(at(2, 22), ...three).days.get(dayOf(2)), { count: 2, level: 3 });
+  eq([stats(at(3), ...three).run, stats(at(3), ...three).warn, stats(at(3), ...three).clean], [3, true, 1]);
+  eq([stats(at(4), ...three).run, stats(at(4), ...three).clean], [0, 2]);
+  eq(stats(at(12), cup(0), cup(10)).best, 9);
+  eq(stats(at(0)).clean, null);
+  // history without a tier is level 0, and a best run from before the log still counts
+  const old = privateStats({ ...tea(cup(0, 'past')), pack: { ...tea().pack, best: 37 } }, CONFIG, at(5));
+  eq([old.days.get(dayOf(0)).level, old.best, old.clean], [0, 37, 5]);
+});
+
+test('private tracker: a warning start date stays quiet before it and counts from it', () => {
+  const priv = { ...tea(cup(0), cup(1), cup(2), cup(3), cup(4)), pack: { ...tea().pack, warnFrom: '2026-11-03' } };   // at(2)
+  const stats = n => privateStats(priv, CONFIG, at(n));
+  eq([stats(1).warn, stats(3).warn, stats(4).warn], [false, false, true]);
+  eq([stats(4).run, stats(4).counted], [5, 3]);
+});
+
+test('private tracker: the status lasts for the set hours', () => {
+  const priv = tea(cup(0, 'big', 18));
+  eq(activeTier(priv, at(0, 19)).status, 'JITTERY');
+  eq(activeTier(priv, at(0, 21)), null);
+});
+
+test('character: timer, private status, recent activity, then everyday', () => {
+  const state = (extra, now = at(0, 20)) => avatarState(CONFIG, { log: [], timer: null, priv: null, now, ...extra });
+  eq(state({}), 'everyday');
+  eq(state({ log: [entry('guitar', 'practice', at(0, 20), { minutes: 30 })] }), 'music');
+  eq(state({ log: [entry('guitar', 'practice', at(0, 18), { minutes: 30 })] }), 'everyday');
+  eq(state({ log: [entry('fortune', 'lesson', at(0, 20))] }), 'teaching');
+  eq(state({ log: [entry('spirit', 'unguided', at(0, 20), { minutes: 10 })] }), 'meditating');
+  eq(state({ priv: tea(cup(0, 'small', 20)) }), 'private');
+  eq(state({ priv: tea(cup(0, 'small', 20)), timer: { region: 'spirit', action: 'guided' } }), 'meditating');
+});
+
+test('backup keeps the studio, song part and old sleep row fields', () => {
   const log = [session(0, 'success', { song: 'NEVER AGAIN' }), songPart(0, 'vocals'),
     entry('spirit', 'sleep', at(0), { hours: 7 }), entry('spirit', 'feel', at(0), { sanity: 75 })];
   const back = parseBackup(toBackupJson({ version: 1, log, claimed: {} })).log;
@@ -823,16 +868,10 @@ test('backup keeps the studio, song part and sanity fields', () => {
 });
 
 test('the sky follows the sun over Almaty, whatever the time zone', () => {
-  const here = CONFIG.WEATHER;
+  const here = CONFIG.SKY;
   const utc = (month, day, h, m = 0) => Date.UTC(2026, month - 1, day, h, m);
   eq([utc(12, 29, 7), utc(12, 29, 11, 25), utc(12, 29, 13), utc(12, 29, 20), utc(12, 30, 2, 20)].map(t => skyPhase(t, here)), ['day', 'dusk', 'night', 'night', 'dusk']);
   eq([utc(6, 21, 13), utc(6, 21, 14, 40), utc(6, 21, 19)].map(t => skyPhase(t, here)), ['day', 'dusk', 'night']);
-});
-
-test('weather codes map to what the app draws and says', () => {
-  eq([0, 2, 3, 45, 61, 80, 73, 86, 95, 1234].map(weatherKind), ['clear', 'cloudy', 'overcast', 'fog', 'rain', 'rain', 'snow', 'snow', 'storm', 'cloudy']);
-  eq(weatherLine('Almaty', { code: 73, temp: -4 }, 'day'), 'It is snowing in Almaty. -4°');
-  eq(weatherLine('Almaty', { code: 0, temp: 1 }, 'night'), 'The stars are out in Almaty. 1°');
 });
 
 export function runTests() {
