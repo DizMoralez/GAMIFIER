@@ -11,6 +11,7 @@ import { CONFIG as M } from '../players/mariam/config.js';
 import { spriteSvg as mariamPortrait } from '../players/mariam/sprite.js';
 import { createStore, parseBackup, toBackupJson } from '../js/storage.js';
 import { readSyncConfig } from '../js/sync.js';
+import { adoptSongs, changedSongs, cleanSongs, songList, songReady, songSide } from '../js/songs.js';
 import { skyPhase } from '../js/sky.js';
 
 const tests = [];
@@ -872,6 +873,49 @@ test('the sky follows the sun over Almaty, whatever the time zone', () => {
   const utc = (month, day, h, m = 0) => Date.UTC(2026, month - 1, day, h, m);
   eq([utc(12, 29, 7), utc(12, 29, 11, 25), utc(12, 29, 13), utc(12, 29, 20), utc(12, 30, 2, 20)].map(t => skyPhase(t, here)), ['day', 'dusk', 'night', 'night', 'dusk']);
   eq([utc(6, 21, 13), utc(6, 21, 14, 40), utc(6, 21, 19)].map(t => skyPhase(t, here)), ['day', 'dusk', 'night']);
+});
+
+// ----- songs -----
+
+const BOOK = CONFIG.SONGBOOK;
+const songDoc = (extra = {}) => ({ id: 's1', title: 'Test Song', bpm: 150, ...extra });
+const goodSide = { bpm: 150, clean: 3, parts: [{ id: 'p', text: 'bridge', done: true }] };
+
+test('songs: a skill is ready with no open parts, at song speed, after enough clean runs', () => {
+  eq(songSide(songDoc({ guitar: goodSide }), 'guitar', BOOK).ready, true);
+  eq(songSide(songDoc({ guitar: { ...goodSide, bpm: 149 } }), 'guitar', BOOK).checks, [true, false, true]);
+  eq(songSide(songDoc({ guitar: { ...goodSide, clean: 2 } }), 'guitar', BOOK).checks, [true, true, false]);
+  eq(songSide(songDoc({ guitar: { ...goodSide, parts: [{ id: 'p', text: 'x', done: false }] } }), 'guitar', BOOK).checks, [false, true, true]);
+});
+
+test('songs: an untouched skill has passed nothing, and a song needs all its skills', () => {
+  eq(songSide(songDoc(), 'vocals', BOOK).checks, [false, false, false]);
+  eq(songReady(songDoc({ guitar: goodSide }), BOOK), false);
+  eq(songReady(songDoc({ guitar: goodSide, vocals: goodSide }), BOOK), true);
+  eq(songReady(songDoc({ guitar: goodSide, skills: ['guitar'] }), BOOK), true);
+});
+
+test('songs: survive a backup, damaged ones are dropped', () => {
+  const songs = { s1: songDoc({ guitar: goodSide, order: 2 }) };
+  eq(cleanSongs({ ...songs, bad: { id: 'bad' }, worse: null }).bad, undefined);
+  eq(songSide(parseBackup(toBackupJson({ version: 1, log: [], claimed: {}, songs })).songs.s1, 'guitar', BOOK).ready, true);
+  eq(parseBackup(toBackupJson({ version: 1, log: [], claimed: {} })).songs, undefined);
+});
+
+test('songs: only changed ones are sent, and waiting ones beat the shared copy', () => {
+  const a = songDoc();
+  const b = songDoc({ id: 's2', title: 'Another' });
+  eq(changedSongs({ s1: a, s2: b }, { s1: { ...a, bpm: 151 }, s2: b }), ['s1']);
+  eq(changedSongs(undefined, { s1: a }), ['s1']);
+  eq(changedSongs({ s1: a }, {}), ['s1']);
+  const mine = { ...a, bpm: 160 };
+  eq(adoptSongs({ s1: mine }, [a, b], { s1: true }).s1.bpm, 160);
+  eq(adoptSongs({ s1: mine }, [a, b]).s1.bpm, 150);
+  eq(Object.keys(adoptSongs({}, [a, b], { s1: true })), ['s2']);
+});
+
+test('songs: sorted by order, then by title', () => {
+  eq(songList({ a: { id: 'a', title: 'B' }, b: { id: 'b', title: 'A' }, c: { id: 'c', title: 'Z', order: 1 } }).map(s => s.id), ['c', 'b', 'a']);
 });
 
 export function runTests() {

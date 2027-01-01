@@ -1,6 +1,8 @@
 // The only module that touches persistence. To swap localStorage out, keep
 // load/save and pass a different backend (anything with getItem/setItem).
 
+import { cleanSongs } from './songs.js';
+
 const VERSION = 1;
 const emptyData = () => ({ version: VERSION, log: [], claimed: {} });
 
@@ -77,6 +79,7 @@ export function parseBackup(text) {
   if (Number.isFinite(parsed.lastBackupAt)) clean.lastBackupAt = parsed.lastBackupAt;
   // Skills unlocked for good (a fogged skill's UNLOCK button) and the idea being worked on.
   if (Array.isArray(parsed.unlocked)) clean.unlocked = parsed.unlocked.filter(s => typeof s === 'string');
+  if (parsed.songs) clean.songs = cleanSongs(parsed.songs);
   if (typeof parsed.workingOn === 'string') clean.workingOn = parsed.workingOn;
   return clean;
 }

@@ -13,7 +13,7 @@ PLAYERS = {
     'mariam': {'config': 'players/mariam/config.js', 'sprite': 'players/mariam/sprite.js',
                'manifest': 'players/mariam/manifest.json', 'icons': 'players/mariam/icons'},
 }
-CORE = ['js/engine.js', 'js/storage.js', 'js/icons.js', 'js/sync.js', 'js/sky.js', 'js/tracker.js', 'js/app.js']
+CORE = ['js/engine.js', 'js/songs.js', 'js/storage.js', 'js/icons.js', 'js/sync.js', 'js/sky.js', 'js/tracker.js', 'js/app.js']
 
 
 def config_value(src, key):
@@ -23,7 +23,7 @@ def config_value(src, key):
 
 def inline_html(player):
     p = PLAYERS[player]
-    order = ['shared/band.js', p['config'], CORE[0], CORE[1], p['sprite'], *CORE[2:]]
+    order = ['shared/band.js', p['config'], *CORE[:3], p['sprite'], *CORE[3:]]
     parts = []
     for path in order:
         src = (ROOT / path).read_text()
@@ -61,6 +61,8 @@ def inline_html(player):
             extra = extra.replace(f"url('../{path}')", f'url(data:{mime};base64,{data})')
         assert "url('../" not in extra
         html = html.replace('<link rel="stylesheet" href="css/winter.css">', '<style>\n' + extra + '</style>')
+    songs = (ROOT / 'css' / 'songs.css').read_text()
+    html = html.replace('<link rel="stylesheet" href="css/songs.css">', '<style>\n' + songs + '</style>')
     for path in sorted(ROOT.glob('img/skill-*.png')):
         data = base64.b64encode(path.read_bytes()).decode()
         js = js.replace(f"'img/{path.name}'", f"'data:image/png;base64,{data}'")

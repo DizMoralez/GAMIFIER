@@ -15,7 +15,7 @@ const SONG = {
 };
 
 export const CONFIG = {
-  VERSION: '1.19',
+  VERSION: '1.20',
   CHARACTER: 'YANCHI',
   // Player identity: app name (footer, backup file name, page title), home screen description,
   // and the prefix of every key this app keeps on the device (each player has their own).
@@ -182,6 +182,10 @@ export const CONFIG = {
   // ROSTER_REGION: the region whose screen links to the Scholars roster. Leave both out to turn the roster off.
   SCHOLARS: [],   // real names stay out of this public repo: the roster lives in your synced data
   ROSTER_REGION: 'fortune',
+
+  // Songs: a mastery checklist per song (js/songs.js), opened from the screen named by `home`. The songs themselves
+  // are added in the app and stay in the synced data, never here. cleanRuns: how many in a row make a skill ready.
+  SONGBOOK: { home: 'mastery', skills: ['guitar', 'vocals'], practice: 'practice', master: 'song', cleanRuns: 3 },
 
   // Combos: one button on a group screen that logs one entry per skill at once. The entries are
   // linked, so undo and delete take both. stepper: hours or minutes with "+" and "-" buttons.

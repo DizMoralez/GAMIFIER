@@ -49,6 +49,7 @@ The repo root is YANCHI's PWA and runs with no build step. Mariam's game (MARIAM
 
 - `js/config.js`: XP, levels, streak bonus, quests and rewards. This is the file to edit.
 - `js/engine.js`: pure game rules. Everything is derived from the log.
+- `js/songs.js`, `css/songs.css`: the SONGS screens: focus parts, comfortable BPM and clean runs per song (`SONGBOOK` in the config). Each song is one `songs/<id>` row in the synced data; titles and notes stay out of this repo.
 - `js/icons.js`: pixel icons for statuses (lotus, note) and the shield.
 - `js/storage.js`: the saved data on the device (app.js also keeps the timer and sync queue there).
 - `css/winter.css`: the winter look (`THEME: 'winter'` in the config). `tools/draw_winter.py` draws its backgrounds into `img/`.
@@ -65,7 +66,7 @@ The repo root is YANCHI's PWA and runs with no build step. Mariam's game (MARIAM
 
 ## Version
 
-Current: 1.19. `VERSION` in `js/config.js` shows at the bottom of Settings; `CACHE` in `sw.js` carries it too.
+Current: 1.20. `VERSION` in `js/config.js` shows at the bottom of Settings; `CACHE` in `sw.js` carries it too.
 
 ## Updating
 
