@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Draws the winter backgrounds (original pixel art): img/winter-day.png, winter-dusk.png and winter-night.png.
-Snowy peaks and firs. The sun, moon, clouds and weather are not in here: css/winter.css moves them on top.
+Snowy peaks and firs. The sun, moon and clouds are not in here: css/winter.css moves them on top.
 240x430 art pixels, shown at twice the size. The left and right edges meet, so a wide screen can repeat it.
 Usage (from anywhere): python3 tools/draw_winter.py"""
 import random

@@ -1,6 +1,6 @@
 import { CONFIG } from './config.js';
 import {
-  backupStatus, findAction, gameDay, ideaList, ideaTitleTaken, questProgress, regionHours, regionStats, rewardStates, sanityInfo, rubricList, scoreLog, stampDaysAgo,
+  backupStatus, findAction, gameDay, ideaList, ideaTitleTaken, questProgress, regionHours, regionStats, rewardStates, rubricList, scoreLog, stampDaysAgo,
   streakCells, streakInfo, techniqueTaken,
 } from './engine.js';
 import { createStore, parseBackup, toBackupJson } from './storage.js';
@@ -8,9 +8,11 @@ import { spriteSvg } from './sprite.js';
 import { iconSvg } from './icons.js';
 import { readSyncConfig, sheetDb } from './sync.js';
 import { adoptSongs, changedSongs, createSongbook } from './songs.js';
-import { fetchWeather, skyPhase, weatherHeavy, weatherKind, weatherLine } from './weather.js';
+import { skyPhase } from './sky.js';
 
 // Every key this app keeps on the device starts with the player's prefix, so two players' apps never collide.
+import { activeTier, avatarState, privateStats, readPrivate, tierOf } from './tracker.js';
+
 const KEY = name => `${CONFIG.STORAGE_PREFIX}.${name}`;
 const store = createStore(undefined, KEY('data'));
 
@@ -19,6 +21,32 @@ const regionColors = document.createElement('style');
 regionColors.textContent = Object.entries(CONFIG.COLORS).map(([id, c]) => `[data-region='${id}'] { --c: ${c}; }`).join('\n');
 document.head.append(regionColors);
 let data = store.load();
+
+// The private tracker and your own sprites live under their own keys: not in `data`, so never synced or backed up.
+const PRIVATE_KEY = KEY('private');
+const SPRITE_KEY = KEY('sprites');
+const readStored = (key, read, fallback) => {
+  try {
+    const raw = localStorage.getItem(key);
+    return raw ? read(raw) : fallback;
+  } catch (err) {
+    return fallback;
+  }
+};
+const keepStored = (key, value) => {
+  try {
+    if (value === null) localStorage.removeItem(key);
+    else localStorage.setItem(key, JSON.stringify(value));
+    return true;
+  } catch (err) {
+    toast('Could not save on this phone. Free up storage.');
+    return false;
+  }
+};
+let priv = CONFIG.PRIVATE ? readStored(PRIVATE_KEY, readPrivate, null) : null;
+let sprites = CONFIG.AVATAR ? readStored(SPRITE_KEY, JSON.parse, {}) : {};
+let privOpen = false;
+let calMonth = null;   // { y, m } shown on the progress screen; this month when null
 let cursor = null; // data-key of the item the arrow rests on
 let lastLogAt = -Infinity;
 let dialogActions = {};
@@ -32,7 +60,6 @@ const fmt = n => n.toLocaleString('en-US');
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
 const ARROW = '<span class="arrow"></span>';
 const WINTER = CONFIG.THEME === 'winter';
-const snow = WINTER ? ' snow' : '';   // a cap of snow: only on Sanity and the two boxes in the scene
 // Pixelify's digits misread (5 looks like S), so numbers inside prose use the title font.
 const escDigits = value => esc(value).replace(/\d+/g, '<span class="digits">$&</span>');
 
@@ -120,6 +147,7 @@ const dayPicker = () => `<section class="box daypick${backdate ? ' past' : ''}">
 const daysAgoText = n => (n === 0 ? 'today' : n === 1 ? 'yesterday' : `${n} days ago`);
 
 function backupNudge() {
+  if (loadSyncConfig() || syncState === 'on') return '';   // already copied somewhere else
   const { daysAgo, due } = backupStatus(data, Date.now(), CONFIG);
   if (!due) return '';
   return `<section class="box menu nudge">${pick({
@@ -143,7 +171,7 @@ function groupCardInner(id, stats) {
     const s = stats[k];
     return `<span class="skill-row" data-region="${k}">
       <span class="skill-row-head">
-        <span class="skill-row-name">${esc(CONFIG.REGIONS[k].name)}</span>
+        <span class="skill-row-name">${CONFIG.REGIONS[k].icon ? `<img class="skill-icon" src="${CONFIG.REGIONS[k].icon}" width="32" height="32" alt="">` : ''}${esc(CONFIG.REGIONS[k].name)}</span>
         <span class="skill-row-lv">Lv ${s.level}</span>
       </span>
       <span class="bar skill-bar"><span class="bar-fill" data-bar="${k}" style="width:${(s.into / s.needed) * 100}%"></span></span>
@@ -284,27 +312,357 @@ function streakPanel(id, always = false) {
 const statusChips = () => Object.entries(CONFIG.STREAKS)
   .filter(([id, def]) => def.status && streakInfo(data.log, CONFIG, id, Date.now()).statusActive)
   .map(([id, def]) => `<span class="tag status" data-region="${esc(id)}">${WINTER ? '' : iconSvg(def.status.icon)}${esc(def.status.name)}</span>`)
-  .join('');
+  .join('') + privateChip();
 
-// Sanity: one tap on the hours slept each morning. Afterwards it shows the bar, and EDIT sets it again.
-function sanityPanel() {
-  const def = CONFIG.SANITY;
-  if (!def) return '';
-  const s = sanityInfo(data.log, CONFIG, Date.now());
-  if (!s) {
-    return `<section class="box sanity ask${snow}" data-region="sanity">
-      <h2 class="title">HOURS SLEPT?</h2>
-      <div class="sleep-row">${def.choices.map(c =>
-    `<button class="sleep-btn" data-act="sleep" data-hours="${c.hours}" aria-label="${esc(c.label)} hours">${esc(c.label)}</button>`).join('')}</div>
-      <button class="sanity-link" data-act="sanityFeel">SET BY FEEL</button>
-    </section>`;
+function privateChip() {
+  const tier = activeTier(priv, Date.now());
+  return tier && tier.status ? `<span class="tag">${esc(tier.status)}</span>` : '';
+}
+
+// ----- the character -----
+
+function heroSprite() {
+  if (!CONFIG.AVATAR) return spriteSvg();
+  const state = avatarState(CONFIG, { log: data.log, timer, priv, now: Date.now() });
+  const own = sprites[state] || sprites.everyday;
+  const picture = own ? `<img class="portrait" src="${esc(own)}" width="256" height="256" alt="${esc(CONFIG.CHARACTER)}">` : spriteSvg();
+  return picture.replace('class="portrait"', `class="portrait" data-state="${state}"`);
+}
+
+// One <img> for the character, moved into each redraw. A new <img> paints blank until its picture is read again,
+// which showed as a blink on button taps. A different picture is swapped in only once it is ready.
+let portrait = null;
+let wanted = '';
+function keepPortrait() {
+  const fresh = $('#view .portrait');
+  if (!fresh) return;
+  wanted = fresh.getAttribute('src');
+  if (!portrait) { portrait = fresh; return; }
+  for (const name of ['class', 'alt', 'data-state']) {
+    if (fresh.hasAttribute(name)) portrait.setAttribute(name, fresh.getAttribute(name));
+    else portrait.removeAttribute(name);
   }
-  const mood = s.value <= def.danger ? 'danger' : s.value <= def.low ? 'low' : 'good';
-  return `<section class="box sanity${snow}" data-region="sanity">
-    <h2 class="title">SANITY</h2>
-    <div class="hp ${mood}" role="img" aria-label="${s.value} of 100"><div class="hp-in"><div class="hp-fill" style="width:${s.value}%"></div></div></div>
-    <button class="sanity-link" data-act="sanityChange">EDIT</button>
-  </section>`;
+  fresh.replaceWith(portrait);
+  if (portrait.getAttribute('src') === wanted) return;
+  const src = wanted;
+  const next = new Image();
+  next.src = src;
+  next.decode().catch(() => {}).then(() => { if (wanted === src) portrait.setAttribute('src', src); });
+}
+
+// ----- the private tracker -----
+
+const colorVars = () => (priv.pack.colors.length === 3 ? priv.pack.colors.map((c, i) => `--s${i + 1}:${c}`).join(';') : '');
+
+const tierButtons = act => priv.pack.groups.map(g => `<span class="quick-label">${esc(g.name)}</span>
+    <div class="tier-row">${g.tiers.map(t => `<button type="button" class="pt tier" ${act(t)}><i class="lv lv${t.level}"></i>${esc(t.label)}</button>`).join('')}</div>`).join('');
+
+// After the pack's number of days in a row the button goes grey. Tapping it then plays the warning and leads to
+// the calendar, where a day can still be filled in.
+function privatePanel() {
+  if (!priv) return '';
+  const resting = privateStats(priv, CONFIG, Date.now()).warn;
+  const open = resting || !privOpen ? '' : `${tierButtons(t => `data-act="privLog" data-tier="${esc(t.id)}"`)}
+    <button class="pt quick-log" data-act="go" data-to="progress">PROGRESS</button>`;
+  return `<div class="quick private" style="${colorVars()}">
+    <button class="pt ${resting ? 'grey resting' : 'green'} priv-main" ${resting ? 'data-act="replay"' : `data-act="privToggle" aria-expanded="${privOpen}"`}>${priv.pack.icon ? `<img src="${priv.pack.icon}" alt="">` : ''}${esc(priv.pack.label)}</button>
+    ${open}
+  </div>`;
+}
+
+const dayDate = day => new Date(day * 86400000);   // read with the getUTC* methods
+
+function progressView() {
+  if (!priv) return backButton();
+  const s = privateStats(priv, CONFIG, Date.now());
+  const now = dayDate(s.today);
+  const { y, m } = calMonth || { y: now.getUTCFullYear(), m: now.getUTCMonth() };
+  const first = Date.UTC(y, m, 1) / 86400000;
+  const length = new Date(Date.UTC(y, m + 1, 0)).getUTCDate();
+  const lead = (dayDate(first).getUTCDay() + 6) % 7;   // Monday first
+  let days = 0;
+  let count = 0;
+  const cells = Array.from({ length }, (_, i) => {
+    const d = first + i;
+    const hit = s.days.get(d);
+    if (hit) { days++; count += hit.count; }
+    const cls = hit ? `hit lv${hit.level}` : s.first !== null && d >= s.first && d < s.today ? 'clean' : '';
+    return `<button class="cal-day ${cls}${d === s.today ? ' today' : ''}" data-act="privDay" data-day="${d}"${d > s.today ? ' disabled' : ''}
+      aria-label="${i + 1}: ${hit ? `${hit.count} logged` : 'nothing'}">${i + 1}${hit && hit.count > 1 ? `<small>×${hit.count}</small>` : ''}</button>`;
+  }).join('');
+  const month = new Date(Date.UTC(y, m, 1)).toLocaleDateString('en-US', { month: 'long', year: 'numeric', timeZone: 'UTC' });
+  const stat = (label, n) => `<div class="box stat"><span class="stat-n num">${n}</span><span class="stat-label">${label}</span></div>`;
+  return `
+    ${backButton()}
+    <section class="box priv-head"><h1 class="title">${esc(priv.pack.label)}</h1></section>
+    <div class="stats">${stat('CLEAN DAYS NOW', s.clean === null ? '-' : s.clean)}${stat('BEST CLEAN RUN', s.clean === null ? '-' : s.best)}</div>
+    <section class="box cal" style="${colorVars()}">
+      <div class="cal-head"><button class="pt cal-nav" data-act="calMove" data-step="-1" aria-label="Month before">&lt;</button>
+        <h2 class="title">${esc(month.toUpperCase())}</h2>
+        <button class="pt cal-nav" data-act="calMove" data-step="1" aria-label="Month after">&gt;</button></div>
+      <div class="cal-grid">${['M', 'T', 'W', 'T', 'F', 'S', 'S'].map(w => `<span class="cal-week">${w}</span>`).join('')}
+        ${'<span></span>'.repeat(lead)}${cells}</div>
+      <p class="cal-sum num">${days} ${days === 1 ? 'day' : 'days'} · ${count} logged</p>
+      <p class="cal-key"><i class="lv lv1"></i>LIGHT<i class="lv lv2"></i>MID<i class="lv lv3"></i>STRONG${[...s.days.values()].some(v => !v.level) ? '<i class="lv lv0"></i>?' : ''}</p>
+    </section>`;
+}
+
+const savePrivate = next => {
+  if (!keepStored(PRIVATE_KEY, next)) return false;
+  priv = next;
+  return true;
+};
+
+function logPrivate(tierId, ts = Date.now()) {
+  const entry = { id: uid(), tier: tierId, ts };
+  if (!savePrivate({ ...priv, log: [...priv.log, entry] })) return;
+  privOpen = false;
+  render();
+  const s = privateStats(priv, CONFIG, Date.now());
+  const day = gameDay(ts, CONFIG);
+  const tier = tierOf(priv.pack, tierId);
+  const tell = () => toast(`Logged: ${tier.label}${tier.status && day === s.today ? ` · ${tier.status}` : ''}`, entry.id, 5000, 'privUndo');
+  // The warning comes up once a day, with the first entry of a day that keeps the run going.
+  if (s.warn && priv.pack.warning && day === s.today && s.days.get(day).count === 1) sayWarning(tell);
+  else tell();
+}
+
+const sayWarning = done => say(priv.pack.warning, { name: priv.pack.speaker, done });
+
+// A text box at the foot of the screen, as in turn-based RPGs: a sentence a page, typed out letter by letter.
+// A tap finishes the line, the next one moves on.
+let talking = false;
+function say(text, { name = '', done = () => {} } = {}) {
+  if (talking) return;
+  talking = true;
+  const pages = text.match(/[^.!?]+[.!?]*/g).map(line => line.trim()).filter(Boolean);
+  const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const veil = document.createElement('div');
+  veil.className = 'talk';
+  veil.innerHTML = `<button type="button" class="talk-box" aria-label="${esc(text)}">
+    ${name ? `<span class="talk-name">${esc(name)}</span>` : ''}<span class="talk-text"></span><span class="talk-next"></span></button>`;
+  document.body.append(veil);
+  veil.querySelector('button').focus();
+  let page = 0;
+  let shown = 0;
+  let tick = null;
+  const whole = () => shown >= pages[page].length;
+  const paint = () => {
+    veil.querySelector('.talk-text').textContent = pages[page].slice(0, shown);
+    veil.classList.toggle('ready', whole());
+  };
+  const start = () => {
+    shown = still ? pages[page].length : 0;
+    paint();
+    if (!still) tick = setInterval(() => { shown++; paint(); if (whole()) clearInterval(tick); }, 45);
+  };
+  veil.addEventListener('click', event => {
+    event.stopPropagation();
+    if (!whole()) {
+      clearInterval(tick);
+      shown = pages[page].length;
+      paint();
+    } else if (++page < pages.length) {
+      start();
+    } else {
+      veil.remove();
+      talking = false;
+      done();
+    }
+  });
+  start();
+}
+
+function dropPrivate(id) {
+  if (savePrivate({ ...priv, log: priv.log.filter(e => e.id !== id) })) render();
+}
+
+// One day of the calendar: what is in it, with DEL, and the tiers to add to it (also for past days).
+function openDayDialog(day) {
+  const date = dayDate(day);
+  const today = gameDay(Date.now(), CONFIG);
+  const ts = day === today ? Date.now() : new Date(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate(), 20).getTime();
+  const list = priv.log.filter(e => gameDay(e.ts, CONFIG) === day).sort((a, b) => a.ts - b.ts);
+  const tiers = priv.pack.groups.flatMap(g => g.tiers);
+  openDialog(`
+    <h2 class="title">${esc(date.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', timeZone: 'UTC' }))}</h2>
+    ${list.map((e, i) => `<div class="roster-row"><span class="roster-name">${esc((tierOf(priv.pack, e.tier) || { label: 'Strength unknown' }).label)}</span>
+      <button type="button" class="entry-del" data-dialog="del${i}">DEL</button></div>`).join('')}
+    <p class="dim">Add to this day:</p>
+    ${priv.pack.groups.map(g => `<span class="dim">${esc(g.name)}</span><div class="tier-row">${g.tiers.map(t =>
+    `<button type="button" class="pt tier" data-dialog="add${tiers.findIndex(x => x.id === t.id)}"><i class="lv lv${t.level}"></i>${esc(t.label)}</button>`).join('')}</div>`).join('')}
+    <div class="stack">${dialogButton('cancel', 'CLOSE')}</div>`, {
+    ...Object.fromEntries(list.map((e, i) => [`del${i}`, () => { closeDialog(); dropPrivate(e.id); }])),
+    ...Object.fromEntries(tiers.map((t, i) => [`add${i}`, () => { closeDialog(); logPrivate(t.id, ts); }])),
+    cancel: closeDialog,
+  });
+  $('#modal').style.cssText = colorVars();
+}
+
+function openSetupDialog() {
+  openDialog(`
+    <h2 class="title">Setup code</h2>
+    <p class="dim">Paste it here. It stays on this phone.</p>
+    <textarea id="setup" rows="6" autocomplete="off" autocapitalize="off" spellcheck="false"></textarea>
+    <p class="error" id="dialog-error"></p>
+    <div class="stack"><button type="submit" class="action" data-dialog="submit">${ARROW}SAVE</button>${CANCEL}</div>`, {
+    submit() {
+      let next;
+      try {
+        next = readPrivate($('#setup').value.trim());
+      } catch (err) {
+        $('#dialog-error').textContent = err.message;
+        return;
+      }
+      const have = priv ? priv.log : [];
+      const ids = new Set(have.map(e => e.id));
+      closeDialog();
+      if (savePrivate({ pack: next.pack, log: [...have, ...next.log.filter(e => !ids.has(e.id))] })) {
+        render();
+        toast(`${next.pack.label} is on this phone.`);
+      }
+    },
+    cancel: closeDialog,
+  });
+}
+
+async function exportPrivate() {
+  const name = `${CONFIG.APP_NAME.toLowerCase()}-private-${new Date().toLocaleDateString('en-CA')}.json`;
+  const file = new File([JSON.stringify(priv)], name, { type: 'application/json' });
+  if (navigator.canShare && navigator.canShare({ files: [file] })) {
+    try { await navigator.share({ files: [file], title: name }); } catch (err) { /* closed */ }
+    return;
+  }
+  const url = URL.createObjectURL(file);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = name;
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+function privateSection() {
+  if (!CONFIG.PRIVATE) return '';
+  return `<section class="box stack">
+      <h2 class="title">PRIVATE</h2>
+      ${priv
+    ? `<p class="dim">${esc(priv.pack.label)} is set up. It stays on this phone: never synced, never in a backup.</p>
+      <button class="action" data-act="privExport">${ARROW}EXPORT PRIVATE LOG</button>
+      <button class="action" data-act="privSetup">${ARROW}PASTE A NEW CODE</button>
+      <button class="action" data-act="privRemove">${ARROW}REMOVE FROM THIS PHONE</button>`
+    : `<p class="dim">Something that should stay on this phone only.</p>
+      <button class="action" data-act="privSetup">${ARROW}ADD SETUP CODE</button>`}
+    </section>`;
+}
+
+function characterSection() {
+  if (!CONFIG.AVATAR) return '';
+  const states = CONFIG.AVATAR.states.filter(st => st.id !== 'private' || priv);
+  return `<section class="box stack">
+      <h2 class="title">CHARACTER</h2>
+      <div class="sprite-grid">${states.map(st => `<div class="sprite-slot">
+        <button class="sprite-pick" data-act="spriteAdd" data-state="${st.id}" aria-label="Choose a picture">
+          ${sprites[st.id] ? `<img src="${esc(sprites[st.id])}" alt="">` : '<span class="sprite-empty">+</span>'}</button>
+        <span class="sprite-name">${esc(st.label || priv.pack.label)}</span>
+        ${sprites[st.id] ? `<button class="text-link" data-act="spriteRemove" data-state="${st.id}">REMOVE</button>` : ''}
+      </div>`).join('')}</div>
+    </section>`;
+}
+
+// Turns a generated picture (big square pixels on a plain background) into a small see-through sprite.
+function cutOut(image) {
+  const N = 128;
+  const S = 1024;
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = S;
+  const big = canvas.getContext('2d', { willReadFrequently: true });
+  const scale = S / Math.max(image.width, image.height);
+  const w = image.width * scale;
+  const h = image.height * scale;
+  big.imageSmoothingEnabled = false;
+  big.drawImage(image, (S - w) / 2, (S - h) / 2, w, h);
+  const src = big.getImageData(0, 0, S, S).data;
+  const c = S / N;
+  const px = new Uint8ClampedArray(N * N * 4);
+  for (let y = 0; y < N; y++) {
+    for (let x = 0; x < N; x++) {
+      for (let k = 0; k < 4; k++) {
+        const values = [];
+        for (let dy = c / 4; dy < c - c / 4; dy++) {
+          for (let dx = c / 4; dx < c - c / 4; dx++) values.push(src[((y * c + dy) * S + x * c + dx) * 4 + k]);
+        }
+        values.sort((a, b) => a - b);
+        px[(y * N + x) * 4 + k] = values[values.length >> 1];
+      }
+    }
+  }
+  const at = (i, k) => px[i * 4 + k];
+  const around = i => [i % N ? i - 1 : -1, i % N < N - 1 ? i + 1 : -1, i - N, i + N].filter(j => j >= 0 && j < N * N);
+  const edge = [];
+  for (let n = 0; n < N; n++) edge.push(n, N * (N - 1) + n, n * N, n * N + N - 1);
+  const gone = new Uint8Array(N * N);
+  const seeThrough = edge.filter(i => at(i, 3) < 128).length > edge.length / 2;
+  if (seeThrough) {
+    for (let i = 0; i < N * N; i++) gone[i] = at(i, 3) < 128 ? 1 : 0;
+  } else {
+    const bg = [0, 1, 2].map(k => edge.map(i => at(i, k)).sort((a, b) => a - b)[edge.length >> 1]);
+    const near = i => Math.hypot(at(i, 0) - bg[0], at(i, 1) - bg[1], at(i, 2) - bg[2]) < 42;
+    const queue = [...edge];
+    while (queue.length) {
+      const i = queue.pop();
+      if (gone[i] || !near(i)) continue;
+      gone[i] = 1;
+      queue.push(...around(i));
+    }
+    // the soft grey glow these pictures have around the outline
+    const grey = i => {
+      const rgb = [at(i, 0), at(i, 1), at(i, 2)];
+      const light = (rgb[0] + rgb[1] + rgb[2]) / 3;
+      return Math.max(...rgb) - Math.min(...rgb) < 30 && light > 38 && light < 165;
+    };
+    for (let pass = 0; pass < 4; pass++) {
+      const glow = [];
+      for (let i = 0; i < N * N; i++) if (!gone[i] && grey(i) && around(i).some(j => gone[j])) glow.push(i);
+      for (const i of glow) gone[i] = 1;
+    }
+    const seen = Uint8Array.from(gone);   // loose specks
+    for (let i = 0; i < N * N; i++) {
+      if (seen[i]) continue;
+      const part = [i];
+      seen[i] = 1;
+      for (let n = 0; n < part.length; n++) {
+        for (const j of around(part[n])) if (!seen[j]) { seen[j] = 1; part.push(j); }
+      }
+      if (part.length < 6) for (const j of part) gone[j] = 1;
+    }
+  }
+  for (let i = 0; i < N * N; i++) px[i * 4 + 3] = gone[i] ? 0 : 255;
+  canvas.width = canvas.height = N;
+  canvas.getContext('2d').putImageData(new ImageData(px, N, N), 0, 0);
+  return canvas.toDataURL('image/png');
+}
+
+function pickSprite(state) {
+  const input = document.createElement('input');
+  input.type = 'file';
+  input.accept = 'image/*';
+  input.onchange = () => {
+    const file = input.files[0];
+    if (!file) return;
+    const url = URL.createObjectURL(file);
+    const image = new Image();
+    image.onload = () => {
+      const next = { ...sprites, [state]: cutOut(image) };
+      URL.revokeObjectURL(url);
+      if (!keepStored(SPRITE_KEY, next)) return;
+      sprites = next;
+      render();
+      toast('Sprite saved.');
+    };
+    image.onerror = () => { URL.revokeObjectURL(url); toast('Could not read that picture.'); };
+    image.src = url;
+  };
+  input.click();
 }
 
 function todayXp() {
@@ -317,27 +675,73 @@ const warmedToday = () => {
   return data.log.some(e => findAction(CONFIG, e.region, e.action)?.boost && gameDay(e.ts, CONFIG) === today);
 };
 
-// The big button on the winter home screen: MEDITATE drops down to the kind of sit, then a timer or a plain log.
-const quick = { open: false, action: null };
-
+// The big button on the winter home screen. MEDITATE opens a pop-up that logs a finished sit in one tap;
+// the timer is one tap further.
 function quickPanel() {
   const def = CONFIG.QUICK_SIT;
   if (!def) return '';
   if (timer && timer.region === def.region && def.actions.includes(timer.action)) return timerBar();
-  const picked = def.actions.includes(quick.action) ? quick.action : null;
-  const kinds = !quick.open ? '' : `<div class="quick-row">${def.actions.map(id => {
-    const a = findAction(CONFIG, def.region, id);
-    return `<button class="pt quick-kind ${picked === id ? 'black' : ''}" data-act="quickKind" data-id="${id}"${picked ? ` aria-pressed="${picked === id}"` : ''}>
-      ${esc(a.label.replace(/ sesh$/i, '').toUpperCase())}<small>+${a.perHour / 60} XP/MIN</small></button>`;
-  }).join('')}</div>`;
-  const times = !quick.open || !picked ? '' : `<span class="quick-label">START A TIMER (MIN)</span>
-    <div class="quick-times">${def.minutes.map(m => `<button class="pt quick-time" data-act="quickStart" data-minutes="${m}">${m}</button>`).join('')}
-      <button class="pt quick-time" data-act="quickStart" data-minutes="0">OPEN</button></div>
-    <button class="pt quick-log" data-act="log" data-region-id="${def.region}" data-action="${picked}">LOG A SIT WITHOUT A TIMER</button>`;
   return `<div class="quick" data-region="${def.region}">
-    <button class="pt teal quick-main" data-act="quickToggle" aria-expanded="${quick.open}">${lotus()}${esc(def.label)}</button>
-    ${kinds}${times}
+    <button class="pt teal quick-main" data-act="sit" aria-haspopup="dialog">${lotus()}${esc(def.label)}</button>
   </div>`;
+}
+
+function openSitDialog() {
+  const def = CONFIG.QUICK_SIT;
+  // The kind picked last time is picked already.
+  const last = data.log.filter(e => e.region === def.region && def.actions.includes(e.action)).sort((a, b) => b.ts - a.ts)[0];
+  let kind = last ? last.action : def.actions[0];
+  const action = () => findAction(CONFIG, def.region, kind);
+  const lengths = action().choices;
+  const button = (name, label, cls = '', extra = '') => `<button type="button" class="pt ${cls}" data-dialog="${name}"${extra}>${label}</button>`;
+  const handlers = {
+    cancel: closeDialog,
+    toTimer: () => show(true),
+    toLog: () => show(false),
+    // The full form, for a sit that started earlier or needs a note.
+    earlier: () => openChoiceDialog(def.region, action()),
+    open: () => begin(0),
+  };
+  const begin = length => {
+    closeDialog();
+    if (timer) toast('A timer is already running.');
+    else startTimer(def.region, action(), length);
+  };
+  const show = timing => { $('#sit-timer').hidden = !timing; $('#sit-log').hidden = timing; };
+  def.actions.forEach(id => {
+    handlers[`kind-${id}`] = () => {
+      kind = id;
+      for (const k of def.actions) {
+        const el = $(`[data-dialog="kind-${k}"]`);
+        el.classList.toggle('black', k === id);
+        el.setAttribute('aria-pressed', k === id);
+      }
+    };
+  });
+  lengths.forEach(m => {
+    handlers[`log-${m}`] = () => { closeDialog(); logEntry(def.region, kind, { minutes: m }); };
+  });
+  def.minutes.forEach(m => {
+    handlers[`timer-${m}`] = () => begin(m);
+  });
+  openDialog(`
+    <h2 class="title">${esc(def.label)}</h2>
+    <div class="quick-row">${def.actions.map(id => {
+    const a = findAction(CONFIG, def.region, id);
+    return button(`kind-${id}`, `${esc(a.label.replace(/ sesh$/i, '').toUpperCase())}<small>+${a.perHour / 60} XP/MIN</small>`,
+      `quick-kind${kind === id ? ' black' : ''}`, ` aria-pressed="${kind === id}"`);
+  }).join('')}</div>
+    <div class="sit" id="sit-log">
+      <span class="quick-label">I SAT FOR (MIN)</span>
+      <div class="quick-times">${lengths.map(m => button(`log-${m}`, m, 'sit-done green')).join('')}${button('earlier', 'EARLIER', 'sit-done sit-more')}</div>
+      ${button('toTimer', 'START A TIMER INSTEAD', 'quick-log')}
+    </div>
+    <div class="sit" id="sit-timer" hidden>
+      <span class="quick-label">START A TIMER (MIN)</span>
+      <div class="quick-times">${def.minutes.map(m => button(`timer-${m}`, m, 'quick-time', ' data-audio')).join('')}${button('open', 'OPEN', 'quick-time')}</div>
+      ${button('toLog', 'I ALREADY SAT', 'quick-log')}
+    </div>
+    <div class="stack">${CANCEL}</div>`, handlers);
 }
 
 const navLinks = () => [
@@ -349,7 +753,7 @@ const navLinks = () => [
 
 const TILE_ICONS = { fortune: () => iconSvg('coins'), spirit: () => lotus() };
 
-// Winter home: the character stands in the mountain scene, then sanity, the big button, quests, tiles and a dock.
+// Winter home: the character stands in the mountain scene, then the big button, quests, tiles and a dock.
 function winterHomeView(stats) {
   const tiles = CONFIG.HOME.filter(id => !CONFIG.GROUPS[id]).map(id => {
     const region = CONFIG.REGIONS[id];
@@ -363,15 +767,15 @@ function winterHomeView(stats) {
   }).join('');
   const groups = CONFIG.HOME.filter(id => CONFIG.GROUPS[id]).map(id => `
     <button class="box pick card home-card" data-region="${id}" data-act="go" data-to="${id}" aria-label="Open ${esc(CONFIG.GROUPS[id].name)}">
-      ${groupCardInner(id, stats).replace('<span class="card-name">', `${iconSvg('sword')}<span class="card-name">`)}
+      ${groupCardInner(id, stats)}
     </button>`).join('');
   return `
-    <section class="scene">${spriteSvg()}<div id="wx">${weatherSign()}</div><div class="box nametag snow"><h1 class="hero-name">${esc(CONFIG.CHARACTER)}</h1>
+    <section class="scene">${heroSprite()}<div class="box nametag snow"><h1 class="hero-name">${esc(CONFIG.CHARACTER)}</h1>
       ${heroTitle() ? `<p class="hero-rank">${esc(heroTitle().toUpperCase())}</p>` : ''}
       <div class="chips">${statusChips()}${warmedToday() ? '<span class="tag">WARMED +20%</span>' : ''}<span class="tag">TODAY +${fmt(todayXp())}</span></div></div></section>
     ${backupNudge()}
-    ${sanityPanel()}
     ${quickPanel()}
+    ${privatePanel()}
     ${questOverview()}
     <div class="tiles">${tiles}</div>
     ${groups}
@@ -390,7 +794,6 @@ function homeView(_route, stats) {
       ${heroTitle() ? `<p class="hero-rank">${esc(heroTitle().toUpperCase())}</p>` : ''}
       <div class="chips">${statusChips()}${warmedToday() ? '<span class="tag">WARMED +20%</span>' : ''}<span class="tag">TODAY +${fmt(todayXp())}</span></div></div></section>
     ${backupNudge()}
-    ${sanityPanel()}
     ${questOverview()}
     ${cards}
     <nav class="box menu">
@@ -421,6 +824,7 @@ const actionPick = (id, a) => {
 // Mastery: every skill is open at once, each with its bar and its actions.
 const combosFor = id => (CONFIG.COMBOS || []).filter(c => c.home === id);
 const comboRate = c => c.writes.reduce((sum, w) => sum + findAction(CONFIG, w.region, w.action).perHour, 0);
+const comboXp = c => c.writes.reduce((sum, w) => sum + findAction(CONFIG, w.region, w.action).xp, 0);
 const comboPicks = id => {
   const list = combosFor(id);
   if (!list.length) return '';
@@ -429,7 +833,7 @@ const comboPicks = id => {
     attrs: `data-act="combo" data-id="${esc(c.id)}"`,
     label: c.label,
     sub: c.sub,
-    right: `<span class="pick-xp">+${comboRate(c)}/hr</span>`,
+    right: `<span class="pick-xp">+${c.checklist ? `${comboXp(c)} XP` : `${comboRate(c)}/hr`}</span>`,
   })).join('')}</section>`;
 };
 
@@ -491,7 +895,6 @@ function regionView(id, stats) {
     ${first.map(questPanel).join('')}
     ${region.cardStreak ? streakPanel(id, true) : ''}
     <section class="box card card-static" data-region="${id}">${regionCardInner(id, stats)}</section>
-    ${!WINTER && CONFIG.SANITY && CONFIG.SANITY.region === id ? sanityPanel() : ''}
     ${loggable ? dayPicker() : ''}
     ${sets}
     <section class="box menu"${WINTER ? ` data-region="${id}"` : ''}>${id === CONFIG.ROSTER_REGION ? pick({
@@ -551,7 +954,7 @@ const entryLabel = e => {
   return action ? action.logged || action.label : (CONFIG.RETIRED || {})[`${e.region}.${e.action}`] || e.action;
 };
 
-// What a studio session, a finished song part or a sanity entry says about itself.
+// What a studio session or a finished song part says about itself.
 const RESULTS = { success: 'Success', notyet: 'Not yet' };
 function entryDetail(e) {
   const quest = e.quest && CONFIG.QUESTS.find(q => q.id === e.quest);
@@ -559,15 +962,15 @@ function entryDetail(e) {
   return [
     e.tag, e.song, RESULTS[e.result],
     quest && `${quest.title}: ${part ? part.label : e.part}`,
-    Number.isFinite(e.hours) && `${(CONFIG.SANITY?.choices.find(c => c.hours === e.hours) || { label: e.hours }).label} h`,
-    Number.isFinite(e.sanity) && `Sanity ${e.sanity}`,
   ].filter(Boolean).join(' · ');
 }
 
 function historyView() {
   const scores = scoreLog(data.log, CONFIG);
   const ideaTitles = new Map(data.log.filter(e => e.title).map(e => [e.id, e.title]));
-  const rows = [...data.log].sort((a, b) => b.ts - a.ts).map(e => `
+  // Rows of retired actions (old sleep and routine entries) stay in the data but are not listed.
+  const listed = data.log.filter(e => !findAction(CONFIG, e.region, e.action)?.status);
+  const rows = listed.sort((a, b) => b.ts - a.ts).map(e => `
     <div class="entry" data-region="${esc(e.region)}">
       <div class="entry-main">
         <div class="entry-label">${esc(entryLabel(e))}</div>
@@ -642,6 +1045,8 @@ function settingsView() {
       <button class="action" data-act="import">${ARROW}IMPORT BACKUP</button>
     </section>
     ${syncSection()}
+    ${characterSection()}
+    ${privateSection()}
     <p class="version num">${esc(CONFIG.APP_NAME)} v${esc(CONFIG.VERSION)}</p>`;
 }
 
@@ -664,7 +1069,7 @@ function syncSection() {
 
 function currentRoute() {
   const route = location.hash.slice(1);
-  const screens = ['history', 'settings', 'quests', ...(CONFIG.REWARDS.length ? ['vault'] : []), ...(CONFIG.ROSTER_REGION ? ['scholars'] : [])];
+  const screens = ['history', 'settings', 'quests', ...(CONFIG.REWARDS.length ? ['vault'] : []), ...(CONFIG.ROSTER_REGION ? ['scholars'] : []), ...(priv ? ['progress'] : [])];
   if (songbook && (route === 'songs' || route.startsWith('song/'))) return route.split('/')[0];
   return CONFIG.HOME.includes(route) || screens.includes(route) ? route : 'home';
 }
@@ -672,11 +1077,12 @@ function currentRoute() {
 function render() {
   const stats = regionStats(data.log, CONFIG, Date.now());
   const route = currentRoute();
-  const views = { home: homeView, history: historyView, vault: vaultView, settings: settingsView, scholars: scholarsView, quests: questLogView, ...songbook?.views };
+  const views = { home: homeView, history: historyView, vault: vaultView, settings: settingsView, scholars: scholarsView, quests: questLogView, progress: progressView, ...songbook?.views };
   const view = views[route] || (CONFIG.GROUPS[route] ? groupView : regionView);
   // The winter home screen shows a running sit inside the big button's place, not on top of the scene.
   const inPlace = WINTER && route === 'home' && timer && CONFIG.QUICK_SIT?.actions.includes(timer.action) && timer.region === CONFIG.QUICK_SIT.region;
   $('#view').innerHTML = (inPlace ? '' : timerBar()) + view(route, stats);
+  keepPortrait();
   const front = $('#fall-front');   // a few flakes in front of the character, on the home scene only
   if (front) front.hidden = route !== 'home';
   if (cursor) document.querySelector(`[data-key="${CSS.escape(cursor)}"]`)?.classList.add('is-cursor');
@@ -695,10 +1101,10 @@ function animateBar(regionId, fromPct) {
 }
 
 let toastTimer;
-function toast(message, undoId = null, ms = undoId ? 5000 : 2200) {
+function toast(message, undoId = null, ms = undoId ? 5000 : 2200, undoAct = 'undo') {
   const el = $('#toast');
   el.innerHTML = `<span>${esc(message)}</span>${
-    undoId ? `<button class="toast-undo" data-act="undo" data-id="${esc(undoId)}">UNDO</button>` : ''}`;
+    undoId ? `<button class="toast-undo" data-act="${undoAct}" data-id="${esc(undoId)}">UNDO</button>` : ''}`;
   el.classList.add('show');
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => el.classList.remove('show'), ms);
@@ -754,8 +1160,7 @@ function logEntry(regionId, actionId, extra = {}) {
   const cleared = finishedQuests().filter(q => !clearedBefore.has(q.id));
   const daysBack = gameDay(Date.now(), CONFIG) - gameDay(entry.ts, CONFIG);
   const what = action.part ? entryDetail(entry) : entryLabel(entry);
-  const sanity = action.status && sanityInfo(data.log, CONFIG, Date.now());
-  toast(sanity ? `SANITY ${sanity.value}/100` : `+${earned} XP: ${what}${daysBack > 0 ? ` (${dayLabel(daysBack)})` : ''}${cleared.map(q => ` · QUEST CLEAR: ${q.title}${q.rewardXp ? ` +${q.rewardXp} XP` : ''}`).join('')}`, entry.id);
+  toast(`+${earned} XP: ${what}${daysBack > 0 ? ` (${dayLabel(daysBack)})` : ''}${cleared.map(q => ` · QUEST CLEAR: ${q.title}${q.rewardXp ? ` +${q.rewardXp} XP` : ''}`).join('')}`, entry.id);
   if (after.level > before.level) showLevelUp(regionId, after.level);
   else animateBar(regionId, (before.into / before.needed) * 100);
 }
@@ -1156,31 +1561,45 @@ function openSessionDialog(regionId, action) {
   show();
 }
 
-// Sanity entries are always for now, whatever day is picked in "Log for".
-const logSanity = (actionId, extra) => logEntry(CONFIG.SANITY.region, actionId, { ...extra, ts: Date.now() });
-
-function openFeelDialog() {
-  const feel = CONFIG.SANITY.feel;
-  openDialog(`
-    <h2 class="title">How do you feel?</h2>
-    <div class="stack">${feel.map((f, i) => `<button type="button" class="action choice" data-dialog="f${i}">${ARROW}<span>${esc(f.label)}</span><span class="choice-xp">${f.value}</span></button>`).join('')}</div>
-    <div class="stack">${CANCEL}</div>`, {
-    ...Object.fromEntries(feel.map((f, i) => [`f${i}`, () => { closeDialog(); logSanity('feel', { sanity: f.value }); }])),
+// Ticks survive closing the dialog, until the entry is logged or the game day ends.
+function openChecklistDialog({ id: name, title, xp, checklist, log }) {
+  const key = KEY(`checklist.${name}`);
+  const today = gameDay(Date.now(), CONFIG);
+  const done = new Set();
+  try {
+    const kept = JSON.parse(localStorage.getItem(key));
+    if (kept && kept.day === today) kept.done.forEach(i => done.add(i));
+  } catch (err) { /* none kept */ }
+  const keep = () => {
+    try { localStorage.setItem(key, JSON.stringify({ day: today, done: [...done] })); } catch (err) { /* memory only */ }
+  };
+  const handlers = {
+    submit() {
+      done.clear();
+      keep();
+      closeDialog();
+      log();
+    },
     cancel: closeDialog,
-  });
-}
-
-function openSleepDialog() {
-  const choices = CONFIG.SANITY.choices;
+  };
+  let i = 0;
+  const steps = checklist.map((section, n) => `${section.title ? `<h3 class="check-head">${n + 1}. ${esc(section.title)}</h3>` : ''}${section.items.map(item => {
+    const id = i++;
+    handlers[`c${id}`] = () => {
+      if (!done.delete(id)) done.add(id);
+      $(`[data-dialog="c${id}"]`).setAttribute('aria-pressed', done.has(id));
+      keep();
+    };
+    return `<button type="button" class="check-row" data-dialog="c${id}" aria-pressed="${done.has(id)}"><span>${esc(item)}</span></button>`;
+  }).join('')}`).join('');
   openDialog(`
-    <h2 class="title">Edit sanity</h2>
-    <p class="dim">Hours slept?</p>
-    <div class="sleep-row">${choices.map((c, i) => `<button type="button" class="sleep-btn" data-dialog="h${i}" aria-label="${esc(c.label)} hours">${esc(c.label)}</button>`).join('')}</div>
-    <div class="stack">${dialogButton('feel', 'SET BY FEEL')}${CANCEL}</div>`, {
-    ...Object.fromEntries(choices.map((c, i) => [`h${i}`, () => { closeDialog(); logSanity('sleep', { hours: c.hours }); }])),
-    feel: openFeelDialog,
-    cancel: closeDialog,
-  });
+    <h2 class="title">${esc(title)}</h2>
+    <p class="dim num">+${xp} XP</p>
+    <div class="checklist">${steps}</div>
+    <div class="stack">
+      <button type="submit" class="action" data-dialog="submit">${ARROW}LOG</button>
+      ${CANCEL}
+    </div>`, handlers);
 }
 
 // Fixed lengths, no timer (meditation): one button per length, each shows its XP.
@@ -1385,65 +1804,20 @@ function logGroup(entries, label, ts) {
   else regions.forEach(r => animateBar(r, (before[r].into / before[r].needed) * 100));
 }
 
-// ----- the sky: time of day and weather (CONFIG.WEATHER) -----
-
-const WEATHER_KEY = KEY('weather');
-const WEATHER_FRESH = 10 * 60000;        // ask again after this long
-const WEATHER_USABLE = 2 * 3600000;      // offline, the last answer still shows this long
-let weather = null;
-let weatherBusy = false;
-let toldAt = 0;                          // when the app last said the weather, so a quick switch away doesn't repeat it
-try { weather = JSON.parse(localStorage.getItem(WEATHER_KEY)); } catch (err) { /* none kept */ }
-const weatherNow = () => (weather && Date.now() - weather.at < WEATHER_USABLE ? weather : null);
-const phaseNow = () => skyPhase(Date.now(), CONFIG.WEATHER);
-
-function weatherSign() {
-  const w = CONFIG.WEATHER && weatherNow();
-  if (!w) return '';
-  const kind = weatherKind(w.code);
-  const icon = kind === 'clear' && phaseNow() === 'night' ? 'moon' : kind;
-  return `<div class="box wx-sign snow"><span class="wx-now">${iconSvg(`wx-${icon}`)}${w.temp}°</span><span>${kind.toUpperCase()}</span></div>`;
-}
+// ----- the sky: time of day (CONFIG.SKY) -----
 
 function showSky() {
+  if (!WINTER || !CONFIG.SKY || document.hidden) return;
   const root = document.documentElement;
-  const w = weatherNow();
-  root.dataset.sky = phaseNow();
-  if (w) root.dataset.wx = weatherKind(w.code); else delete root.dataset.wx;
-  root.toggleAttribute('data-heavy', !!w && weatherHeavy(w.code));
+  root.dataset.sky = skyPhase(Date.now(), CONFIG.SKY);
   const color = getComputedStyle(root).getPropertyValue('--sky').trim();
   for (const meta of document.querySelectorAll('meta[name="theme-color"]')) meta.content = color;
-  const sign = $('#wx');
-  if (sign && sign.innerHTML !== weatherSign()) sign.innerHTML = weatherSign();
 }
 
-// tell: the app was just opened, so it also says the weather.
-async function updateSky(tell = false) {
-  if (!WINTER || !CONFIG.WEATHER || document.hidden) return;
-  showSky();
-  if (!weatherBusy && !(weather && Date.now() - weather.at < WEATHER_FRESH)) {
-    weatherBusy = true;
-    try {
-      weather = await fetchWeather(CONFIG.WEATHER);
-      try { localStorage.setItem(WEATHER_KEY, JSON.stringify(weather)); } catch (err) { /* memory only */ }
-    } catch (err) { /* offline: the last answer stays while it is usable */ }
-    weatherBusy = false;
-    showSky();
-  }
-  const w = weatherNow();
-  if (!tell || !w || Date.now() - toldAt < WEATHER_FRESH || $('#modal').open || $('#toast').classList.contains('show')) return;
-  toldAt = Date.now();
-  toast(weatherLine(CONFIG.WEATHER.place, w, phaseNow()), null, 4500);
-}
-
-if (WINTER && CONFIG.WEATHER) {
-  const flakes = ['far', 'mid', 'near'].map(depth => `<i class="flakes ${depth}"><b></b></i>`).join('');
-  document.body.insertAdjacentHTML('afterbegin', `<div id="sky" aria-hidden="true"><i class="veil"></i><i class="flash"></i><i class="orb">${
-    iconSvg('wx-clear').replace('class="', 'class="sun ')}${iconSvg('wx-moon').replace('class="', 'class="moon ')}</i>
-    <i class="clouds high"></i><i class="clouds low"></i><i class="bank"></i><i class="bank two"></i></div>
-    <div id="fall" aria-hidden="true">${flakes}<i class="drops"></i></div>
-    <div id="fall-front" aria-hidden="true" hidden><i class="flakes near"><b></b></i><i class="drops"></i></div>`);
-  setInterval(updateSky, 60000);
+if (WINTER && CONFIG.SKY) {
+  document.body.insertAdjacentHTML('afterbegin', `<div id="sky" aria-hidden="true"><i class="orb">${
+    iconSvg('sun').replace('class="', 'class="sun ')}${iconSvg('moon').replace('class="', 'class="moon ')}</i><i class="clouds"></i></div>`);
+  setInterval(showSky, 60000);
 }
 
 // ----- cloud sync -----
@@ -1820,24 +2194,10 @@ const songbook = CONFIG.SONGBOOK ? createSongbook({
 // ----- events -----
 
 const actions = {
-  quickToggle() {
-    quick.open = !quick.open;
-    quick.action = null;
-    render();
-  },
-  quickKind(el) {
-    quick.action = el.dataset.id;
-    render();
-  },
-  quickStart(el) {
-    if (timer) { toast('A timer is already running.'); return; }
-    const { region } = CONFIG.QUICK_SIT;
-    const action = findAction(CONFIG, region, quick.action);
-    quick.open = false;
-    startTimer(region, action, Number(el.dataset.minutes));
-  },
+  sit: openSitDialog,
   go(el) {
-    quick.open = false;
+    privOpen = false;
+    calMonth = null;
     cursor = null;
     backdate = 0;
     if (CONFIG.GROUPS[el.dataset.to]) openFolds.clear();
@@ -1863,6 +2223,9 @@ const actions = {
       openTimedDialog(regionId, action);
     } else if (action.technique) {
       openTechniqueDialog(regionId, action);
+    } else if (action.checklist) {
+      openChecklistDialog({ id: `${regionId}.${action.id}`, title: action.label, xp: action.xp, checklist: action.checklist,
+        log: () => logEntry(regionId, action.id) });
     } else if (action.note) {
       openNoteDialog(regionId, action);
     } else {
@@ -1879,11 +2242,47 @@ const actions = {
       logEntry(quest.region, CONFIG.REGIONS[quest.region].actions.find(a => a.part).id, { quest: quest.id, part: part.id });
     });
   },
-  sleep(el) {
-    logSanity('sleep', { hours: Number(el.dataset.hours) });
+  privToggle() {
+    privOpen = !privOpen;
+    render();
   },
-  sanityFeel: openFeelDialog,
-  sanityChange: openSleepDialog,
+  privLog(el) {
+    logPrivate(el.dataset.tier);
+  },
+  privUndo(el) {
+    dropPrivate(el.dataset.id);
+    toast('Undone.');
+  },
+  privDay(el) {
+    openDayDialog(Number(el.dataset.day));
+  },
+  calMove(el) {
+    const now = new Date(gameDay(Date.now(), CONFIG) * 86400000);
+    const { y, m } = calMonth || { y: now.getUTCFullYear(), m: now.getUTCMonth() };
+    const next = new Date(Date.UTC(y, m + Number(el.dataset.step), 1));
+    calMonth = { y: next.getUTCFullYear(), m: next.getUTCMonth() };
+    render();
+  },
+  replay() {
+    const onward = () => { location.hash = 'progress'; window.scrollTo(0, 0); };
+    if (priv.pack.warning) sayWarning(onward);
+    else onward();
+  },
+  privSetup: openSetupDialog,
+  privExport: exportPrivate,
+  privRemove() {
+    openConfirm('Remove from this phone?', `${priv.pack.label} and its ${priv.log.length} logged entries are erased. Export first to keep them.`, 'YES, ERASE', () => {
+      if (keepStored(PRIVATE_KEY, null)) { priv = null; render(); }
+    });
+  },
+  spriteAdd(el) {
+    pickSprite(el.dataset.state);
+  },
+  spriteRemove(el) {
+    const next = { ...sprites };
+    delete next[el.dataset.state];
+    if (keepStored(SPRITE_KEY, next)) { sprites = next; render(); }
+  },
   timerStop() {
     if (!timer) return;
     const { region, action, song } = timer;
@@ -1981,7 +2380,12 @@ const actions = {
     render();
   },
   combo(el) {
-    openComboDialog(CONFIG.COMBOS.find(c => c.id === el.dataset.id));
+    const combo = CONFIG.COMBOS.find(c => c.id === el.dataset.id);
+    if (!combo.checklist) { openComboDialog(combo); return; }
+    openChecklistDialog({ id: combo.id, title: combo.label, xp: comboXp(combo), checklist: combo.checklist, log: () => {
+      const ts = stampDaysAgo(Date.now(), backdate);
+      logGroup(combo.writes.map(w => ({ id: uid(), region: w.region, action: w.action, ts })), combo.label, ts);
+    } });
   },
   syncDialog() {
     openSyncDialog();
@@ -2030,7 +2434,8 @@ document.addEventListener('click', event => {
     event.preventDefault();
     const name = dialogButtonEl.dataset.dialog;
     const run = dialogActions[name];
-    if (run) press(dialogButtonEl, () => { if (dialogActions[name] === run) run(); }, dialogButtonEl.matches('.step, .dur-chip, .tag-btn'));
+    if ('audio' in dialogButtonEl.dataset) openAudio();   // sound only opens straight from a tap
+    if (run) press(dialogButtonEl, () => { if (dialogActions[name] === run) run(); }, dialogButtonEl.matches('.step, .dur-chip, .tag-btn, .check-row, .quick-kind'));
     return;
   }
   const el = event.target.closest('[data-act]');
@@ -2038,8 +2443,7 @@ document.addEventListener('click', event => {
   if (el.dataset.key) cursor = el.dataset.key;
   const { act } = el.dataset;
   // Sound, the share sheet and the file picker only open straight from a tap.
-  if (act === 'quickStart' && Number(el.dataset.minutes)) openAudio();
-  press(el, () => actions[act](el), act === 'export' || act === 'import');
+  press(el, () => actions[act](el), ['export', 'import', 'privExport', 'spriteAdd'].includes(act));
 });
 
 // Enter in a text field acts like the dialog's main button.
@@ -2049,7 +2453,8 @@ document.addEventListener('submit', event => {
 });
 
 // Esc closes the dialog natively, so keep the actions in step with it.
-$('#modal').addEventListener('close', () => { dialogActions = {}; });
+// The event arrives late: another dialog may have opened by then, and keeps its own.
+$('#modal').addEventListener('close', () => { if (!$('#modal').open) dialogActions = {}; });
 
 $('#levelup').addEventListener('click', () => { $('#levelup').hidden = true; });
 
@@ -2071,16 +2476,16 @@ document.addEventListener('visibilitychange', () => {
   if (!$('#modal').open) render();
   tickTimer();
   keepAwake();
-  updateSky(true);
+  showSky();
   resync();
 });
-window.addEventListener('online', () => { resync(); updateSky(); });
+window.addEventListener('online', () => { resync(); });
 // Makes :active styles work on iOS.
 document.addEventListener('touchstart', () => {}, { passive: true });
 
 render();
 tickTimer();
-updateSky(true);
+showSky();
 startSync();
 
 if ('serviceWorker' in navigator) {

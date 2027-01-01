@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""Draws the app icons from a player's portrait. Run from anywhere:
-python3 tools/make_icons.py            YANCHI, from tools/icon-portrait.js, into icons/
+"""Draws the app icons. Run from anywhere:
+python3 tools/make_icons.py            YANCHI, the lotus in tools/icon-lotus.js, into icons/
 python3 tools/make_icons.py mariam     MARIAM, from players/mariam/portrait.svg (read, never changed), into players/mariam/icons/"""
 import re
 import sys
@@ -13,6 +13,7 @@ BACKGROUND = (0x7a, 0x7a, 0x7a)
 # Pixel scale per icon size for a 32-pixel portrait (a 64-pixel one gets half). The sprite stays inside the central area that
 # iOS and maskable icon masks never crop.
 SIZES = {180: 4, 192: 4, 512: 12}
+LOTUS_SIZES = {180: 5, 192: 5, 512: 13}   # 32-pixel lotus; 512 doubles as the maskable icon, so it stays in the safe circle
 
 
 def hex_rgb(value):
@@ -23,7 +24,7 @@ def chunk(tag, data):
     return struct.pack('>I', len(data)) + tag + data + struct.pack('>I', zlib.crc32(tag + data))
 
 
-def render(rows, colors, size, scale):
+def render(rows, colors, size, scale, background=BACKGROUND):
     width, height = len(rows[0]), len(rows)
     left, top = (size - width * scale) // 2, (size - height * scale) // 2
     raw = bytearray()
@@ -32,7 +33,7 @@ def render(rows, colors, size, scale):
         for x in range(size):
             cx, cy = (x - left) // scale, (y - top) // scale
             cell = rows[cy][cx] if 0 <= cx < width and 0 <= cy < height else '.'
-            raw.extend(hex_rgb(colors[cell]) if cell in colors else BACKGROUND)
+            raw.extend(hex_rgb(colors[cell]) if cell in colors else background)
     header = struct.pack('>IIBBBBB', size, size, 8, 2, 0, 0, 0)
     return (b'\x89PNG\r\n\x1a\n' + chunk(b'IHDR', header)
             + chunk(b'IDAT', zlib.compress(bytes(raw), 9)) + chunk(b'IEND', b''))
@@ -61,13 +62,14 @@ def main():
         for size, scale in SIZES.items():
             (out / f'icon-{size}.png').write_bytes(render(rows, colors, size, scale))
         return
-    source = (ROOT / 'tools' / 'icon-portrait.js').read_text()
+    source = (ROOT / 'tools' / 'icon-lotus.js').read_text()
     rows = re.findall(r"^  '([.a-zA-Z]+)',$", source, re.M)
     colors = dict(re.findall(r"^  (\w): '#([0-9a-f]{6})',", source, re.M))
     assert rows and len({len(r) for r in rows}) == 1, 'sprite rows must be the same length'
+    background = hex_rgb(re.search(r"BACKGROUND = '#([0-9a-f]{6})'", source).group(1))
     (ROOT / 'icons').mkdir(exist_ok=True)
-    for size, scale in SIZES.items():
-        (ROOT / 'icons' / f'icon-{size}.png').write_bytes(render(rows, colors, size, scale * 32 // len(rows)))
+    for size, scale in LOTUS_SIZES.items():
+        (ROOT / 'icons' / f'icon-{size}.png').write_bytes(render(rows, colors, size, scale, background))
 
 
 if __name__ == '__main__':
