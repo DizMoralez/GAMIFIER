@@ -1,7 +1,7 @@
 // Offline support. Online, the newest version always wins; the saved copy is only for
 // when the network is missing or too slow. Launching from the saved copy first once left
 // a phone on a weeks-old version, so keep the network first.
-const CACHE = 'gamifier-v1.18.1';
+const CACHE = 'gamifier-v1.19';
 const FILES = [
   './',
   'index.html',
@@ -18,9 +18,13 @@ const FILES = [
   'js/icons.js',
   'js/sprite.js',
   'img/portrait.png',
+  'img/skill-guitar.png',
+  'img/skill-vocals.png',
+  'img/skill-production.png',
   'js/storage.js',
   'js/sync.js',
-  'js/weather.js',
+  'js/tracker.js',
+  'js/sky.js',
   'shared/band.js',
   'fonts/press-start-2p.woff2',
   'fonts/pixelify-sans.woff2',

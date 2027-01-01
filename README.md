@@ -1,6 +1,12 @@
 # GAMIFIER v1
 
-Phone-first PWA: a real-life RPG habit logger with three regions: Fortune (School), Spirit (meditation, banya, yoga, plus the daily Sanity bar) and Mastery (guitar, vocals and production). Quests show on the home screen. Dark mode follows the phone; the base colors sit at the top of `css/style.css` and the winter theme's at the top of `css/winter.css`. The home screen has a MEDITATE button with a countdown or open timer. A countdown logs itself when it ends; its bell only sounds while the app is on screen. The sky behind everything follows the time of day and the live weather in Almaty. Plain HTML, CSS and JS with no build step. Data stays on the device unless you connect sync.
+Phone-first PWA: a real-life RPG habit logger with three regions: Fortune (School), Spirit (meditation, banya, yoga) and Mastery (guitar, vocals and production). Quests show on the home screen. Dark mode follows the phone; the base colors sit at the top of `css/style.css` and the winter theme's at the top of `css/winter.css`. The home screen has a MEDITATE button with a countdown or open timer. A countdown logs itself when it ends; its bell only sounds while the app is on screen. The sky behind everything follows the time of day. Plain HTML, CSS and JS with no build step. Data stays on the device unless you connect sync.
+
+## Character and private tracker
+
+The character on the home screen changes with what you do. Settings > CHARACTER takes your own picture for each state; the pictures stay on the device.
+
+Settings > PRIVATE takes a setup code for a tracker of your own: a button, a month calendar, a best clean run and a warning after some days in a row. The code, the log and the pictures stay on the device: never in sync, backups or this repo.
 
 ## Sync (optional)
 
@@ -46,18 +52,20 @@ The repo root is YANCHI's PWA and runs with no build step. Mariam's game (MARIAM
 - `js/icons.js`: pixel icons for statuses (lotus, note) and the shield.
 - `js/storage.js`: the saved data on the device (app.js also keeps the timer and sync queue there).
 - `css/winter.css`: the winter look (`THEME: 'winter'` in the config). `tools/draw_winter.py` draws its backgrounds into `img/`.
-- `js/weather.js`: weather from Open-Meteo and the height of the sun, for the home screen's sky (`WEATHER` in the config).
+- `js/sky.js`: the height of the sun, for the time of day behind the home screen (`SKY` in the config).
+- `js/tracker.js`: rules of the private tracker and of the character's state.
 - `js/sync.js`: the Google Sheet connection. `server/Code.gs` is the script it talks to.
 - `js/app.js`: screens and events.
 - `sw.js`: offline cache. Network first, saved copy only when offline or slow; a new `CACHE` name reloads open pages. If you add a file the app needs, add it to `FILES` here too.
 - `tools/draw_icons.py`: draws the coins, lotus, chest and the other big icons into `js/icons.js`.
-- `tools/fit_portrait.py`: turns a 1024x1024 pixel picture into `img/portrait.png`, the portrait in the app.
-- `tools/draw_portrait.py`: draws the older 64x64 portrait with the cap, now only for the app icons, into `tools/icon-portrait.js` (the old 96x96 bust is `tools/draw_portrait_anime.py`).
-- `tools/make_icons.py`: redraws the icons from `tools/icon-portrait.js`. Run it after the portrait changes.
+- `tools/cut_icon.py`: cuts a picture out of its plain background into the small icons of the Mastery card (`img/skill-*.png`).
+- `tools/fit_portrait.py`: turns a generated sprite into `img/portrait.png`, the everyday character in the app.
+- `tools/draw_portrait.py`: draws the older 64x64 portrait with the cap into `tools/icon-portrait.js`, no longer used (the old 96x96 bust is `tools/draw_portrait_anime.py`).
+- `tools/make_icons.py`: redraws the app icons from the lotus in `tools/icon-lotus.js`.
 
 ## Version
 
-Current: 1.18.1. `VERSION` in `js/config.js` shows at the bottom of Settings; `CACHE` in `sw.js` carries it too.
+Current: 1.19. `VERSION` in `js/config.js` shows at the bottom of Settings; `CACHE` in `sw.js` carries it too.
 
 ## Updating
 

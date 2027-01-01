@@ -48,7 +48,6 @@
   --past: #fff7e8;
   --current: #f1eaf9;
   --error: #a32020;
-  --hp-empty: #d9d6e2;
   --shine: #fff;
   --title: 'Press Start 2P', ui-monospace, Menlo, monospace;
   --body: 'Pixelify Sans', ui-monospace, Menlo, monospace;
@@ -82,13 +81,12 @@
     --past: #2e2820;
     --current: #2e2739;
     --error: #ff8a80;
-    --hp-empty: #38363f;
     --shine: rgba(255, 255, 255, .28);
   }
 }
 /* On a region colour the ink stays dark, whatever the mode. */
 .card-band, .day.done, .pip.done, .reward-line:not(.pending), .quest-count.clear, .status-line, .tag.status, .rep-pip.done,
-.song-part.done, .part-chip.done, .sleep-btn:active { --ink: #262626; --ink-soft: #5e5e5e; --line: #262626; color: var(--ink); }
+.song-part.done, .part-chip.done { --ink: #262626; --ink-soft: #5e5e5e; --line: #262626; color: var(--ink); }
 /* Region colours ([data-region] -> --c) come from CONFIG.COLORS, see js/app.js. */
 
 * { box-sizing: border-box; margin: 0; padding: 0; }
@@ -484,27 +482,15 @@ dialog select { flex: none; width: 5.2em; min-height: 44px; padding: 6px 8px; fo
 .gear-items { display: grid; grid-template-columns: repeat(auto-fill, minmax(112px, 1fr)); gap: 8px; }
 .gear-art { width: 100%; height: auto; }
 
-/* 1.15: song parts, studio session, sanity */
+/* 1.15: song parts, studio session */
 .song-parts { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 6px; }
 .song-part { display: flex; align-items: center; justify-content: space-between; gap: 6px; min-height: 44px; padding: 8px 10px; border: 3px solid var(--line); border-radius: 4px; background: var(--box); color: var(--ink); font: 400 10px/1.3 var(--title); }
 .song-part.open:active { background: var(--press-mid); }
 .song-part.done { background: var(--c); cursor: default; }
 .song-part.locked { color: var(--fog-ink); border-color: var(--box-line); cursor: default; background: repeating-linear-gradient(135deg, var(--fog) 0 6px, var(--fog-2) 6px 12px); }
 .tag-row { display: grid; grid-template-columns: repeat(2, 1fr); gap: 6px; }
-.tag-btn, .sleep-btn { min-height: 46px; border: 3px solid var(--line); border-radius: 4px; background: var(--box); font: 400 11px/1 var(--title); }
+.tag-btn { min-height: 46px; border: 3px solid var(--line); border-radius: 4px; background: var(--box); font: 400 11px/1 var(--title); }
 .tag-btn[aria-pressed='true'] { color: var(--box); background: var(--ink); }
-.sleep-btn:active { background: var(--c, var(--press-mid)); }
-.sleep-row { display: grid; grid-template-columns: repeat(7, 1fr); gap: 5px; }
-/* Health bar: green, yellow or red, with pixel-stepped ends. --s is one step. */
-.hp, .hp-in { --s: 2px; clip-path: polygon(0 calc(var(--s)*3), var(--s) calc(var(--s)*3), var(--s) var(--s), calc(var(--s)*3) var(--s), calc(var(--s)*3) 0, calc(100% - var(--s)*3) 0, calc(100% - var(--s)*3) var(--s), calc(100% - var(--s)) var(--s), calc(100% - var(--s)) calc(var(--s)*3), 100% calc(var(--s)*3), 100% calc(100% - var(--s)*3), calc(100% - var(--s)) calc(100% - var(--s)*3), calc(100% - var(--s)) calc(100% - var(--s)), calc(100% - var(--s)*3) calc(100% - var(--s)), calc(100% - var(--s)*3) 100%, calc(var(--s)*3) 100%, calc(var(--s)*3) calc(100% - var(--s)), var(--s) calc(100% - var(--s)), var(--s) calc(100% - var(--s)*3), 0 calc(100% - var(--s)*3)); }
-.hp { flex: 1; height: 16px; padding: 2px; background: var(--line); }
-.hp-in { --s: 1px; position: relative; height: 100%; background: var(--hp-empty); }
-.hp-in::after { content: ''; position: absolute; left: 6px; right: 8px; top: 2px; height: 2px; background: #fff; opacity: .7; }
-.hp-fill { height: 100%; transition: width .5s steps(10); }
-.hp.good .hp-fill { background: #46c255; }
-.hp.low .hp-fill { background: #ffc93c; }
-.hp.danger .hp-fill { background: #e53935; }
-
 /* Streak and status on the Spirit card, headings with an icon, labelled song parts */
 .set-head { display: flex; align-items: center; gap: 12px; padding: 10px 12px; }
 .icon-lotus:not(.dim) { filter: drop-shadow(0 0 2px #ff9fc0) drop-shadow(0 0 5px #ff6f9c); animation: lotus-glow 1.8s ease-in-out infinite alternate; }
@@ -519,13 +505,8 @@ dialog select { flex: none; width: 5.2em; min-height: 44px; padding: 6px 8px; fo
 dialog #song { display: block; width: 100%; margin-top: 4px; }
 dialog [hidden] { display: none; }
 
-/* 1.16: one-line sanity, lean home cards, quest parts */
-.sanity { display: flex; align-items: center; gap: 10px; padding: 4px 6px 4px 14px; }
-.sanity .title { font-size: 11px; }
-.sanity-link { min-height: 44px; padding: 0 8px; font: 400 9px/1 var(--title); color: var(--ink-soft); }
-.sanity.ask { display: grid; grid-template-columns: 1fr auto; gap: 0 8px; padding: 4px 12px 12px; }
-.sanity.ask .sleep-row { grid-column: 1 / -1; grid-row: 2; }
-.sanity.ask .sanity-link { padding-right: 0; }
+/* 1.16: lean home cards, quest parts */
+.text-link { min-height: 44px; padding: 0 8px; font: 400 9px/1 var(--title); color: var(--ink-soft); }
 .card-body.lean { display: block; padding: 12px; }
 .lean .bar { display: block; margin: 0; }
 .streak-mark { display: inline-flex; align-items: center; gap: 6px; margin-right: 8px; font: 400 12px/1 var(--title); }

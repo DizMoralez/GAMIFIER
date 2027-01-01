@@ -1,36 +1,12 @@
 // Tiny pixel icons for statuses and the shield. Rows of palette letters, drawn as SVG rects.
 const ICONS = {
-  'wx-clear': {
+  sun: {
     pal: { y: '#ffd23e', h: '#fff3a6', o: '#e89a26' },
     rows: ['.....oo.....', '.o...oo...o.', '..o......o..', '....oooo....', '...ohhyyo...', 'oo.ohyyyo.oo', 'oo.oyyyyo.oo', '...oyyyyo...', '....oooo....', '..o......o..', '.o...oo...o.', '.....oo.....'],
   },
-  'wx-moon': {
+  moon: {
     pal: { m: '#fff3c4', s: '#d9c98c' },
     rows: ['....mmmm....', '..mmmm......', '.mmmm.......', '.mmm........', 'mmmm........', 'mmmm........', 'mmmmm.......', 'mmmmmm.....m', '.mmmmmmmmmm.', '.smmmmmmmms.', '..ssmmmmss..', '....ssss....'],
-  },
-  'wx-cloudy': {
-    pal: { w: '#ffffff', b: '#8c8c8c', y: '#ffd23e' },
-    rows: ['.......yy...', '....bbbyyy..', '...bwwwbyyy.', '..bwwwwwbbb.', '.bwwwwwwwwwb', 'bwwwwwwwwwwb', 'bwwwwwwwwwwb', '.bbbbbbbbbb.'],
-  },
-  'wx-overcast': {
-    pal: { w: '#cfcfcf', b: '#6e6e6e' },
-    rows: ['....bbbb....', '...bwwwwbb..', '..bwwwwwwwb.', '.bwwwwwwwwwb', 'bwwwwwwwwwwb', 'bwwwwwwwwwwb', '.bbbbbbbbbb.'],
-  },
-  'wx-fog': {
-    pal: { b: '#9a9a9a' },
-    rows: ['..bbbbbbb...', '............', 'bbbbbbbbbb..', '............', '..bbbbbbbbbb', '............', 'bbbbbbbb....', '............', '...bbbbbbb..'],
-  },
-  'wx-rain': {
-    pal: { w: '#cfcfcf', b: '#6e6e6e', r: 'var(--ink)' },
-    rows: ['...bbbb.....', '..bwwwwbbb..', '.bwwwwwwwwb.', 'bwwwwwwwwwwb', '.bbbbbbbbbb.', '..r...r...r.', '.r...r...r..', '............', '...r...r....', '..r...r.....'],
-  },
-  'wx-snow': {
-    pal: { s: 'var(--ink)', w: 'var(--ink-soft)' },
-    rows: ['.....s.....', '..s..s..s..', '...s.s.s...', '.s..sws..s.', '..s.sws.s..', 'ssswwwwwsss', '..s.sws.s..', '.s..sws..s.', '...s.s.s...', '..s..s..s..', '.....s.....'],
-  },
-  'wx-storm': {
-    pal: { w: '#b0b0b0', b: '#5c5c5c', y: '#ffd23e' },
-    rows: ['...bbbb.....', '..bwwwwbbb..', '.bwwwwwwwwb.', 'bwwwwwwwwwwb', '.bbbbbbbbbb.', '.....yyy....', '....yyy.....', '...yyyyy....', '.....yy.....', '....yy......', '....y.......'],
   },
   note: {
     pal: { k: 'var(--ink)' },
@@ -246,34 +222,6 @@ const ICONS = {
       'acccccccccccccccca',
       'abbbbbbbbbbbbbbbba',
       '.aaaaaaaaaaaaaaaa.',
-    ],
-  },
-  sword: {
-    pal: { a: '#1a1420', b: '#5c2b3f', c: '#8c4650', d: '#9aa0b5', e: '#dd8636', f: '#dfe3ee', g: '#ffb545', h: '#ffe08f', i: '#ffffff' },
-    rows: [
-      '...................aaa.',
-      '..................aiifa',
-      '.................aiifda',
-      '................aiifda.',
-      '...............aiifdda.',
-      '..............aiifdda..',
-      '.............aiifdda...',
-      '............aiifdda....',
-      '...........aiifdda.....',
-      '..........aiifdda......',
-      '..aa.....aiifdda.......',
-      '.ahha...aiifdda........',
-      '.ahhha.aiifdda.........',
-      '..ahhhaiifdda..........',
-      '...ahggafdda...........',
-      '....aaggada............',
-      '....acagga.............',
-      '...abccagga............',
-      '.aaacbaageea...........',
-      'agggaa..aeeea..........',
-      'aggga....aeea..........',
-      'aggga.....aa...........',
-      '.aaa...................',
     ],
   },
   notes: {

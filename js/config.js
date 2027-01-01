@@ -15,7 +15,7 @@ const SONG = {
 };
 
 export const CONFIG = {
-  VERSION: '1.18.1',
+  VERSION: '1.19',
   CHARACTER: 'YANCHI',
   // Player identity: app name (footer, backup file name, page title), home screen description,
   // and the prefix of every key this app keeps on the device (each player has their own).
@@ -32,7 +32,6 @@ export const CONFIG = {
     vocals: '#ec5f9c',
     production: '#9b6bd6',
     bass: '#a3a3a3',   // only old History entries, see REGIONS.bass
-    sanity: '#3aa6c4',
   },
 
   // Hour a new game day starts. Until then, sessions count for the previous day.
@@ -49,8 +48,8 @@ export const CONFIG = {
   // 'winter': the GBA-style look in css/winter.css, with the mountain scene and the home screen laid out for it.
   // The switch is class="winter" on <html> in index.html; tools/build.py takes it out for a player without this line.
   THEME: 'winter',
-  // The home screen's sky: the time of day and live weather over this place (js/weather.js). Leave out for none.
-  WEATHER: { place: 'Almaty', lat: 43.24, lon: 76.95 },
+  // The home screen's sky follows the sun over this point (js/sky.js). Leave out for none.
+  SKY: { lat: 43.24, lon: 76.95 },
   // The big MEDITATE button on the home screen (winter only). actions: what it offers. minutes: timer lengths.
   QUICK_SIT: { region: 'spirit', label: 'MEDITATE', actions: ['guided', 'unguided'], minutes: [5, 10, 15, 20, 30] },
 
@@ -88,15 +87,17 @@ export const CONFIG = {
         // Flat per session, however long it was. when: a dialog that can set an earlier start time.
         { id: 'banya', label: 'Banya', sub: 'Per session, any length', xp: 100, when: true },
         { id: 'yoga', label: 'Yoga', sub: 'Per session, any length', xp: 150, when: true },
-        // status: sets SANITY (see below), pays no XP and is not counted on the card.
+        // Retired: nothing logs these now. Kept so old rows keep their names; they pay no XP and History leaves them out.
         { id: 'sleep', label: 'Sleep', xp: 0, hidden: true, status: true },
         { id: 'feel', label: 'Sanity check', xp: 0, hidden: true, status: true },
+        { id: 'routine', label: 'Morning routine', xp: 0, hidden: true, status: true },
       ],
     },
     // Mastery (see GROUPS) has no level of its own.
     // Each skill below is a region with its own XP and level.
     guitar: {
       name: 'GUITAR',
+      icon: 'img/skill-guitar.png',
       skill: 'Guitar',
       actions: [
         // xp: what an old Setlist Run without minutes earns: counted as one hour (they were flat before 1.02, then re-scored to 90 in 1.12).
@@ -104,6 +105,8 @@ export const CONFIG = {
         // perHour: XP is prorated by the minutes logged (manual or from the timer).
         { id: 'practice', label: 'Practice guitar', perHour: 60, minutes: true },
         BAND_ACTION,
+        // hidden: logged through the Pre-heat button (see COMBOS).
+        { id: 'preheat', label: 'Pre-heat Neck Warm-up', xp: 25, hidden: true },
         PAST,
         PAST_BAND,
         { id: 'riff', label: 'Learn new riff', xp: 75 },
@@ -112,6 +115,7 @@ export const CONFIG = {
     },
     production: {
       name: 'PRODUCTION',
+      icon: 'img/skill-production.png',
       skill: 'Music production',
       // Hours pay no XP, they are a counter. `hours` were counted from the calendar up to and including `until`;
       // sessions logged for later days add to them.
@@ -137,6 +141,7 @@ export const CONFIG = {
     },
     vocals: {
       name: 'VOCALS',
+      icon: 'img/skill-vocals.png',
       skill: 'Vocals',
       actions: [
         // boost: logging this first in a game day multiplies the XP of the actions in `on`
@@ -181,6 +186,11 @@ export const CONFIG = {
   // Combos: one button on a group screen that logs one entry per skill at once. The entries are
   // linked, so undo and delete take both. stepper: hours or minutes with "+" and "-" buttons.
   COMBOS: [
+    // checklist: a flat habit with steps to tick, not a timed session.
+    { id: 'preheat', home: 'mastery', label: 'Pre-heat Neck Warm-up', sub: 'Before every rehearsal and concert',
+      writes: [{ region: 'guitar', action: 'preheat' }],
+      checklist: [{ items: ['1 min of light jumping to get warm', '1 min shoulder rolls and arm circles', '1 min slow nods and head turns',
+        '1 min gentle side tilts and upper-back rotations', '1 min headbang ramp: small to medium, from knees and upper back'] }] },
     bandCombo({ home: 'mastery', regions: ['guitar', 'vocals'], sub: 'Guitar + Vocals together' }),
   ],
   // Added to the delete dialog of an entry logged with others (a combo).
@@ -191,28 +201,32 @@ export const CONFIG = {
   // icon: a key of js/icons.js. title: the panel's heading, "<name> STREAK" when not set.
   STREAKS: {
     mastery: {
-      name: 'MUSIC', regions: ['guitar', 'bass', 'vocals', 'production'], skip: ['warmup', 'part', 'past', 'past_band'],
+      name: 'MUSIC', regions: ['guitar', 'bass', 'vocals', 'production'], skip: ['warmup', 'preheat', 'part', 'past', 'past_band'],
       status: { name: 'IN THE POCKET', icon: 'notes', at: 7 },
     },
     spirit: {
-      name: 'FLOW STATE', title: 'FLOW STATE', regions: ['spirit'], skip: ['sleep', 'feel'],
+      name: 'FLOW STATE', title: 'FLOW STATE', regions: ['spirit'], skip: ['sleep', 'feel', 'routine'],
       status: { name: 'FLOW STATE', icon: 'lotus', at: 7 },
     },
   },
 
-  // SANITY, 0 to 100, for one game day. Hours slept set it (the first row whose `hours` you reached), or how you feel.
-  // topUps: added by that day's entries, up to 100. Leave SANITY out to turn it off.
-  // danger, low: at or under these the bar is red or yellow, above them green.
-  SANITY: {
-    danger: 25,
-    low: 50,
-    region: 'spirit',
-    sleep: [{ hours: 7, value: 100 }, { hours: 6, value: 75 }, { hours: 5, value: 50 }, { hours: 4, value: 25 }, { hours: 0, value: 10 }],
-    // Buttons, in hours.
-    choices: [{ hours: 3, label: '<4' }, { hours: 4, label: '4' }, { hours: 5, label: '5' }, { hours: 6, label: '6' },
-      { hours: 7, label: '7' }, { hours: 8, label: '8' }, { hours: 9, label: '9+' }],
-    feel: [{ value: 100, label: 'SHARP' }, { value: 75, label: 'GOOD' }, { value: 50, label: 'SO-SO' }, { value: 25, label: 'LOW' }, { value: 10, label: 'FRIED' }],
-    topUps: { banya: 75, yoga: 25, guided: 15, unguided: 15 },
+  // The private tracker: a button, a calendar and a warning after some days in a row. What it counts comes from a
+  // setup code pasted in Settings and stays on the device (js/tracker.js).
+  PRIVATE: true,
+
+  // The character changes with what you do (js/tracker.js, avatarState). Each state shows your own sprite from
+  // Settings, or the everyday one. kinds: what puts you in a state, and for how many minutes after logging it.
+  // 'private' comes from the tracker.
+  AVATAR: {
+    states: [
+      { id: 'everyday', label: 'EVERYDAY' }, { id: 'private', label: '' }, { id: 'meditating', label: 'MEDITATING' },
+      { id: 'music', label: 'GUITAR + MUSIC' }, { id: 'teaching', label: 'TEACHING' },
+    ],
+    kinds: [
+      { id: 'meditating', minutes: 30, regions: ['spirit'], actions: ['guided', 'unguided'] },
+      { id: 'music', minutes: 60, regions: ['guitar', 'vocals', 'production'], skip: ['past', 'past_band', 'part'] },
+      { id: 'teaching', minutes: 60, regions: ['fortune'], actions: ['lesson', 'trial'] },
+    ],
   },
 
   // One rest day (a shield) per category, used automatically: the first missed day is covered
